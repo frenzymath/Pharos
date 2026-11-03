@@ -15,6 +15,10 @@ from pharos.core.schema import Fact
     ("S", "# Title\nP\n### Substep\nQ", ""),
     ("S", "P\n## proof of a lemma\nQ\n## statement details\nR", ""),
     ("S", "P\n```text\n## nonreserved heading\n```\nQ", ""),
+    # A proof that states and proves its own lemma under the same headings.
+    ("S", "P\n## Statement\nL\n## Proof\nQ", ""),
+    ("S", "P\n## Statement\nL\n## Proof\nQ", "I"),
+    ("S", "P\n## Intuition\nQ\n## Proof\nR", "I"),
 ])
 def test_fields_roundtrip_with_internal_headings(statement, proof, intuition):
     raw = serialize_fact(Fact(
@@ -39,3 +43,16 @@ def test_field_delimiters_preserve_case_and_whitespace_compatibility():
 def test_statement_snippet_includes_internal_headings():
     raw = "## statement\nFirst.\n## Hypothesis\nLast.\n## proof\nP"
     assert statement_of(raw) == "First. ## Hypothesis Last."
+
+
+def test_uppercase_delimiters_keep_inner_headings_in_order():
+    raw = "## STATEMENT\nS\n## PROOF\nP\n## Proof\nQ\n## INTUITION\nI"
+    assert section_of(raw, "statement") == "S"
+    assert section_of(raw, "proof") == "P\n## Proof\nQ"
+    assert section_of(raw, "intuition") == "I"
+
+
+def test_missing_fields_read_as_empty():
+    assert section_of("## statement\nS", "proof") == ""
+    assert section_of("## statement\nS", "intuition") == ""
+    assert section_of("no fields", "statement") == ""

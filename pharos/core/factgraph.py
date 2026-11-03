@@ -21,19 +21,46 @@ _PRED_RE = re.compile(r"^predecessors:\s*\[(.*)\]\s*$")
 _GLOSS_LINE_RE = re.compile(r"^\s{2}([^:]+):\s*(.*)$")
 
 
+_FIELDS = ("statement", "proof", "intuition")
+
+
+def _delimiters(lines: List[str]) -> List[tuple]:
+    """``(line index, field)`` for each line that may delimit a field.
+    ``serialize_fact`` writes the delimiters in lower case; when a file has
+    such lines, a heading like ``## Proof`` inside a proof is content. Files
+    written otherwise fall back to case-insensitive delimiters."""
+    exact = [(i, line.strip()[3:]) for i, line in enumerate(lines)
+             if line.strip() in {f"## {f}" for f in _FIELDS}]
+    if exact:
+        return exact
+    return [(i, line.strip().lower()[3:]) for i, line in enumerate(lines)
+            if line.strip().lower() in {f"## {f}" for f in _FIELDS}]
+
+
 def section_of(text: str, name: str) -> str:
-    """Extract a fact field, preserving headings other than schema delimiters."""
-    out: List[str] = []
-    inside = False
-    for line in text.splitlines():
-        if line.strip().lower() in {"## statement", "## proof", "## intuition"}:
-            if inside:
-                break
-            inside = line.strip().lower() == f"## {name}"
-            continue
-        if inside:
-            out.append(line)
-    return "\n".join(out).strip()
+    """Extract a fact field, preserving headings other than schema delimiters.
+
+    Fields come in the order ``serialize_fact`` writes them: the statement
+    ends at the next delimiter, the proof at the last ``## intuition`` after
+    it (or the end), and the intuition runs to the end. A proof may thus
+    contain its own ``## Proof`` or ``## Statement`` headings, as for an
+    embedded lemma, without being cut there."""
+    lines = text.splitlines()
+    marks = _delimiters(lines)
+    start = next((i for i, f in marks if f == "statement"), None)
+    proof = next((i for i, f in marks if f == "proof" and (start is None or i > start)), None)
+    after = proof if proof is not None else start
+    intuition = max((i for i, f in marks if f == "intuition"
+                     and (after is None or i > after)), default=None)
+    if name == "statement" and start is not None:
+        end = next((i for i, _ in marks if i > start), len(lines))
+    elif name == "proof" and proof is not None:
+        start, end = proof, intuition if intuition is not None else len(lines)
+    elif name == "intuition" and intuition is not None:
+        start, end = intuition, len(lines)
+    else:
+        return ""
+    return "\n".join(lines[start + 1:end]).strip()
 
 
 def statement_of(text: str) -> str:
