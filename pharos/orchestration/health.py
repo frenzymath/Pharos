@@ -20,13 +20,13 @@ from typing import Dict, List, Optional
 from pharos import codex
 from pharos.execution import layout as L
 
-# Signatures of a backend problem in a round log / verify log.
-_API_FAILURE = re.compile(
-    r"error sending request|stream disconnected|unexpected status|status 429"
-    r"|status 5\d\d|rate limit|too many requests|unauthorized|quota"
-    r"|timed out|request failed",
-    re.IGNORECASE,
-)
+# A backend problem in a round log or verify log: only the lines Codex itself
+# prints at the start of a line, for a failed turn ("ERROR: Selected model is at
+# capacity. ...", "ERROR: stream disconnected before completion: ...") and for a
+# retried stream ("Reconnecting... 2/5 ...", "stream error: ..."). The agents'
+# own text and command output that merely mention such words ("timed out",
+# "quota", "unauthorized") do not count.
+_API_FAILURE = re.compile(r"^(?:ERROR: |Reconnecting\.\.\.|stream error)", re.MULTILINE)
 
 
 def _runtime() -> Path:

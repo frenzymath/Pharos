@@ -126,3 +126,21 @@ def test_azure_ping_requires_its_api_version(monkeypatch):
     monkeypatch.delenv("CODEX_API_VERSION", raising=False)
     result = health._ping()
     assert not result["ok"] and "CODEX_API_VERSION" in result["err"]
+
+
+def test_api_failures_count_only_codex_error_lines(tmp: Path):
+    # The agents' text often mentions timeouts, quotas or rate limits; only the
+    # lines Codex itself prints for a failed or retried request count.
+    logs = tmp / "proj" / "workers" / "w" / "logs"
+    logs.mkdir(parents=True)
+    prose = ("codex\nThe earlier round timed out; check the quota and rate limit.\n"
+             "exec\n/bin/zsh -lc 'curl x'\ncurl: (28) Connection timed out after 30004 ms\n"
+             "unauthorized helper computations were quarantined\n")
+    (logs / "round_1.log").write_text(prose)
+    with _env(PHAROS_AGENTS_ROOT=str(tmp)):
+        assert health._recent_api_failures(project="proj") == 0
+        (logs / "round_2.log").write_text(
+            prose + "ERROR: Selected model is at capacity. Please try a different model.\n")
+        (logs / "round_3.log").write_text(
+            prose + "Reconnecting... 1/5 (stream disconnected before completion: eof)\n")
+        assert health._recent_api_failures(project="proj") == 2
