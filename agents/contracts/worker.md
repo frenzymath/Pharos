@@ -309,9 +309,11 @@ to stop.** A hard open problem is not a stopping condition — do not give up.
   alive, and the whole deployment's computation shares 4 CPUs / 16G).
   Exploratory checks stay in the default small tier; `--heavy` needs a
   justified reason. Outputs land in `computation/` (20G cap). A computation is
-  **evidence, not proof**: a proof that leans on one must present the check
-  itself in verifiable written form — the verifier judges the written argument
-  and reruns nothing.
+  **evidence, not proof**, until the verifier reproduces it: a proof that leans
+  on one must state precisely what was computed and name its script in
+  `computation/`, so the verifier can rerun or redo it. Only a finite
+  computation counts this way; a claim about infinitely many cases or
+  asymptotics still needs a written argument.
 - **Failed paths are valuable** — publish them (`dead_end`/`obstacle`) so the swarm
   does not re-walk them.
 - An open conjecture is not a stopping condition; never claim success unless the

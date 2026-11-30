@@ -14,8 +14,9 @@ OPS = "ops"
 MAIN = "main"
 NONE = "none"
 
-#: Verbs that act on the whole deployment — only from outside a project.
-OPS_ONLY = frozenset({"new", "list", "main", "doctor"})
+#: Verbs that act on the whole deployment, or judge a project from outside
+#: it (``evaluate``) — only from outside a project.
+OPS_ONLY = frozenset({"new", "list", "main", "doctor", "evaluate"})
 
 #: Commands available in agent homes. Compute checks its script's project itself.
 ANY_SCOPE = frozenset({"compute", "usage", "render"})
@@ -50,8 +51,8 @@ def check(verb: str, cwd: Optional[Path] = None) -> Tuple[str, Optional[str]]:
         )
     if verb in OPS_ONLY:
         raise SystemExit(
-            f"`pharos {verb}` runs the deployment, not one project — it is the ops "
-            f"agent's, from the Pharos root directory.\n"
+            f"`pharos {verb}` is the ops agent's, run from the Pharos root "
+            f"directory.\n"
             f"  You are the main agent of {project!r}; ask the operator if the "
             f"deployment needs something."
         )

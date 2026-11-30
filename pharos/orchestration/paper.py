@@ -27,7 +27,7 @@ from typing import Dict, List, Optional
 from pharos import codex
 from pharos.execution import layout as L
 from pharos.execution.scaffold import (atomic_write, ensure_paper_workspace,
-                                      ensure_section_home)
+                                      ensure_section_home, project_model)
 
 from .services import is_alive, kill_group
 
@@ -89,8 +89,8 @@ def _set_state(home: Path, **kw) -> None:
     atomic_write(home / STATE, json.dumps(st, indent=2))
 
 
-def _launch_argv(home: Path) -> List[str]:
-    bin_, model, effort = codex.resolve_bin(), codex.model(), codex.effort()
+def _launch_argv(project: str, home: Path) -> List[str]:
+    bin_, model, effort = codex.resolve_bin(), project_model(project), codex.effort()
     tail = ["--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox", "-"]
     sessions = home / ".codex-home" / "sessions"
     if sessions.is_dir() and any(sessions.rglob("*.jsonl")):
@@ -99,17 +99,18 @@ def _launch_argv(home: Path) -> List[str]:
     return codex.exec_cmd(bin_, model, effort, "-C", str(home), *tail)
 
 
-def _run_session(home: Path, prompt: str, log_path: Path) -> int:
+def _run_session(project: str, home: Path, prompt: str, log_path: Path) -> int:
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with open(log_path, "w", encoding="utf-8") as logf:
         return subprocess.run(
-            _launch_argv(home), input=prompt, text=True, stdout=logf,
+            _launch_argv(project, home), input=prompt, text=True, stdout=logf,
             stderr=subprocess.STDOUT, cwd=str(home),
             env=codex.subprocess_env(codex.resolve_bin(), codex_home=home / ".codex-home"),
         ).returncode
 
 
-def _session(state_home: Path, home: Path, prompt: str, log_path: Path) -> None:
+def _session(project: str, state_home: Path, home: Path, prompt: str,
+             log_path: Path) -> None:
     """Retry failed sessions with backoff before consuming their report.
 
     Keep each attempt's output in ``<stem>.retry<n>.log``.
@@ -118,7 +119,7 @@ def _session(state_home: Path, home: Path, prompt: str, log_path: Path) -> None:
     cap = float(os.environ.get("PHAROS_FAIL_BACKOFF_CAP", "600"))
     stem = log_path.with_suffix("")
     for attempt in itertools.count(1):
-        rc = _run_session(home, prompt, log_path)
+        rc = _run_session(project, home, prompt, log_path)
         if rc == 0:
             return
         if rc == 127:
@@ -136,7 +137,7 @@ def section_loop(project: str, name: str) -> int:
         _set_state(home, state="running", phase="writing", round=rnd,
                    note=(f"round {rnd} without a pass — review the outline and the task"
                          if rnd >= _attention_round() else None))
-        _session(home, home, PROMPT_WRITE, home / L.LOGS_DIR / f"round_{rnd}_write.log")
+        _session(project, home, home, PROMPT_WRITE, home / L.LOGS_DIR / f"round_{rnd}_write.log")
         word = _first_word(home / REPORT)
         if word == "escalate":
             _set_state(home, state="escalate", phase=None)
@@ -145,7 +146,7 @@ def section_loop(project: str, name: str) -> int:
             _set_state(home, state="failed", phase=None, note=f"writer reported {word}")
             return 1
         _set_state(home, phase="verifying")
-        _session(home, vhome, PROMPT_VERIFY, vhome / L.LOGS_DIR / f"round_{rnd}.log")
+        _session(project, home, vhome, PROMPT_VERIFY, vhome / L.LOGS_DIR / f"round_{rnd}.log")
         verdict = _first_word(vhome / VERDICT)
         _set_state(home, verdict=verdict)
         if verdict == "pass":
@@ -268,7 +269,8 @@ def verify(project: str, section: Optional[str] = None, whole: bool = False) -> 
     else:
         ensure_section_home(project, section)
         home, prompt = L.section_verifier_dir(project, section), PROMPT_VERIFY
-    _run_session(home, prompt, home / L.LOGS_DIR / f"{time.strftime('%Y%m%dT%H%M%S')}.log")
+    _run_session(project, home, prompt,
+                 home / L.LOGS_DIR / f"{time.strftime('%Y%m%dT%H%M%S')}.log")
     word = _first_word(home / VERDICT)
     print(f"verdict: {word or '(none)'}")
     return {"pass": 0, "fail": 1}.get(word, 2)

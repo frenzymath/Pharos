@@ -83,7 +83,7 @@ carrying these fields:
     "search_results": ["..."]
   },
   "status": "proposed|screening|screened|selected|failed|solved",
-  "route": "the route board name"
+  "route": "the route's code on the route board"
 }
 ```
 
@@ -100,7 +100,7 @@ standing allocation and its next subgoals), a `counterexample` (the claim is
 false as stated — the plan is dead or must be restated), an `obstacle` /
 `dead_end` with concrete stuck points (the plan is **failed** at this probe —
 its stuck points go to the synthesis below). Grade the plan by what the probe
-produced, in the plan's history on the board; never by how the attempt
+produced, in the plan's entry on the board; never by how the attempt
 felt.
 
 ## When plans fail — synthesize before planning again

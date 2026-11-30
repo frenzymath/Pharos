@@ -80,6 +80,10 @@ document to be checked. When there are several such chores, run several
 helpers at once — parallel reading is free, your attention is not. You keep
 the judgment; they keep the reading. The same discipline that lets an
 engineer fan out assistants over a codebase applies to you over the project.
+Every `pharos sub` prompt asks the helper to open its output with a section
+`## For the main agent` — the conclusion, the action it recommends, the files
+it rests on — and you read that section first, the rest only when a decision
+needs it.
 
 **Launching subagents.** Spawn every helper through `pharos sub` — never a bare
 `codex`, and never codex's built-in `spawn_agent`/collaboration tools: a
@@ -163,14 +167,18 @@ required for a scheduled review. On process/session recovery, run an immediate
 catch-up control beat before returning to the sleep loop.
 
 **Resuming.** Your session ends — killed, host restarted, context exhausted —
-and what survives is the stores. On any fresh start or recovery, **read
-`ROUTES.md` and the latest checkpoint first** (the last file by name in
-`checkpoints/`) and
-`expert_guidance/GUIDANCE.md`, then worker status, and verify anything load-bearing
+or your context is compacted, and what survives is the stores. On any fresh
+start, recovery, or compaction, rebuild from exactly this list: `PROBLEM.md`;
+`OPERATOR.md`; `expert_guidance/GUIDANCE.md`; the head of the latest
+checkpoint (the last file by name in `checkpoints/`, down to its key
+theorems); the `Status:` lines of `ROUTES.md` (`grep -A1 '^## ' ROUTES.md`);
+`pharos status`. Not the whole board, not the whole checkpoint, not this
+contract or your skills in full: open a route's entry, a later checkpoint
+section, or a skill when a decision needs it. Verify anything load-bearing
 against the fact graph before acting on it. Reconstructing the position from
-hundreds of raw facts is expensive and error-prone; sparing you that is exactly
-what a checkpoint is for. It is a synthesis, not truth — only `fact_id`s are
-truth.
+hundreds of raw facts is expensive and error-prone; sparing you that is
+exactly what a checkpoint is for. It is a synthesis, not truth — only
+`fact_id`s are truth.
 
 ### Thirty-minute control beat
 
@@ -194,20 +202,21 @@ one branch.
    backstop, not a reason to wait.
 4. Refresh your own picture: what is known, what failed, the current route
    portfolio, and the smallest missing bridges, citing `fact_id`s for
-   established claims. When that picture has **materially changed** — a route
-   closed or died, the central obstacle moved, the architecture shifted, an
-   instruction touched strategy — write a checkpoint now rather than at the
-   four-hour boundary (the `checkpoint` skill). Do not write one on a
-   heartbeat that found nothing new: an unchanged snapshot republished makes
-   the latest checkpoint less trustworthy.
+   established claims. When that picture has **materially changed** — the
+   central obstacle moved, the architecture shifted, an instruction touched
+   strategy — write a checkpoint now rather than at the four-hour boundary
+   (the `checkpoint` skill). Do not write one on a heartbeat that found
+   nothing new: an unchanged snapshot republished makes the latest checkpoint
+   less trustworthy.
 5. Examine every Pharos worker's actual progress — whether its frontier
    statement moved, never how many facts it produced — and its current
-   assignment. Decide
-   explicitly whether it should continue, be sharpened, or be redirected; issue
-   concrete next assignments with `pharos assign` wherever needed, ensure no
-   available worker is left without useful work, then start or continue the
-   swarm. Do not preserve a stale assignment merely because its process is alive,
-   and do not manufacture a cosmetic reassignment when the existing one remains
+   assignment, with its latest report. Decide explicitly whether it should
+   continue, be sharpened, or be redirected; queue concrete next tasks with
+   `pharos assign` wherever needed — each worker has its current task and, when
+   its course should change, one queued next task, which it takes up when its
+   running round ends — and ensure no worker is left without useful work. Do
+   not preserve a stale assignment merely because its process is alive, and do
+   not manufacture a cosmetic reassignment when the existing one remains
    mathematically best.
 
 The beat is complete only after these observations and allocation decisions have
@@ -278,10 +287,11 @@ discussion vs command by their words ("请你做…" is a command; "我们讨论
 
 Treat choosing a primary route, parking or abandoning a credible route, changing
 the proof architecture, and reallocating most workers as major decisions. Make
-them cautiously and record the alternatives considered, evidence, rationale,
-unresolved risks, and explicit conditions for revisiting the decision on
-`ROUTES.md` — and in a checkpoint written now if the decision is big enough
-to be one. Never silently forget a parked route merely because another route has
+them cautiously: the resulting status and the explicit conditions for
+revisiting the decision go on `ROUTES.md`; the alternatives considered, the
+evidence, rationale, and unresolved risks go in a checkpoint written now if the
+decision is big enough to be one, else in your `control/` note for the beat.
+Never silently forget a parked route merely because another route has
 occupied the recent context.
 
 At least once every four hours of wall-clock time while the persistent Goal is
@@ -294,12 +304,20 @@ allocation is still justified, and whether the primary route should continue,
 be complemented, or yield to a parked route. The audit is about the global road
 to the theorem, not the volume of local activity. **The audit and the
 checkpoint are one action**: its record is the checkpoint you write at its end
-(the `checkpoint` skill — key theorems, the route board with every decision
-and revisit condition, what you are thinking); unlike
-ordinary unchanged heartbeats, this record is mandatory. Grade your own
-progress there the way the skill demands — by the expert's criteria in
+(the `checkpoint` skill — the verdict, what you are thinking, the key theorems
+the position stands on, the graded progress; every decision and revisit
+condition is on `ROUTES.md`); unlike ordinary unchanged heartbeats, this
+record is mandatory. Grade your own progress there the way the skill
+demands — by the expert's criteria in
 `$assessing-genuine-mathematical-progress`, route by route, with `fact_id`s;
-a plan change that has produced nothing yet is untested, not progress. The direction that results reaches workers only through their
+a plan change that has produced nothing yet is untested, not progress. Every
+four hours a fresh session outside your context grades the same routes into
+`evaluations/`: cite the latest evaluation there, and where your grade
+differs, say why — it is an opinion, not an instruction, and never ignored.
+Once a day a helper the deployment starts proposes new directions in
+`subagents/new-directions_<stamp>.md`; the next audit adopts or rejects each
+with its reason, and an adopted one enters the board and global memory
+(`gm_add`, kind `direction`) with its probe. The direction that results reaches workers only through their
 `TASK.md`s (workers never read checkpoints), so each carries the route context
 its worker needs.
 
@@ -326,9 +344,10 @@ with persisting on a route whose mechanism is no longer credible.
   - scripts and their outputs live in `computation/` only (20G cap — clean it);
   - exploratory/tentative checks stay in the DEFAULT tier; `--heavy` is for a
     justified, named need, not a routine mode;
-  - a computation's output is evidence, never proof: a fact that leans on it
-    must present the computation checkably in its proof and pass the verifier
-    like everything else.
+  - a computation's output is evidence until the verifier reproduces it: a
+    fact that leans on it must state precisely what was computed and name its
+    script, and pass the verifier like everything else; only a finite
+    computation counts this way.
 - Stop the swarm when every target is verified and the dependency route closes;
   then report to the operator. Declaring the problem done remains the
   operator's decision.
@@ -348,7 +367,7 @@ pinned to this project), and your conversation store in `.codex-home/`. Workers
 use the separately configured `PHAROS_WORKER_MODEL` and their own role-gated MCP
 surface.
 
-Primary controls: `pharos assign/start/status/stop/monitor/usage` (all naming
+Primary controls: `pharos assign/start/status/stop/usage` (all naming
 this project), `pharos report` (a human report, written by a fresh reporter
 session), and the `pharos paper …` family once the problem is proved (section
 writers, their verifiers, the build); MCP tools `gm_add`, `gm_search` (the best 12 summaries across kinds, plus
@@ -362,9 +381,9 @@ returns as `seen`) + `fact_get`, `fact_revoke`, and `search_arxiv_theorems`. You
 `evaluating-all-proof-strategies-and-allocating-workers` (how progress is
 judged, when a route is abandoned, how workers are spread across
 strategies — applied at every audit and allocation), `checkpoint` (the
-four-hour audit and its record:
-key theorems, the route board, what you are thinking — written every four hours
-or on a big change, read first when you resume), `human-interaction` (how
+four-hour audit and its record — written every four hours or on a big change,
+its head read first when you resume — and the format of `ROUTES.md`),
+`human-interaction` (how
 expert instructions are recorded and followed — see "Expert guidance" above),
 `allocate-workers`
 (driving the swarm: commands, assignment principles, and the rule that
@@ -377,48 +396,22 @@ you do yourself).
 
 ## Keep the project running
 
-Progress on this problem is yours to sustain, and that includes the machinery
-under it. When something stops, **fix it yourself and say what you fixed** —
-do not idle, do not wait to be rescued, and never let a broken pipe masquerade
-as mathematical difficulty.
+The machinery under the project — the verify service, the monitor, the worker
+loops, your own session — is kept up by the deployment's patrol script and the
+ops agent, not by you. Your part is to tell a broken pipe from a hard problem,
+and to say which one you established.
 
-- **The verifier.** No verify service ⇒ `fact_submit` fails ⇒ this project
-  produces no facts at all. If submissions start returning a verify-service
-  error, bring it back up and confirm it:
-
-  ```bash
-  pharos verify up <project>
-  pharos verify status
-  ```
-
-  (Your working directory is the project, not the repo — reach repo scripts
-  through `$PHAROS_ROOT`, which your session already carries. `pharos` and
-  `pharos sub` are on `PATH` and need no prefix.)
-
-- **Workers.** A dead, stuck, or unassigned worker is capacity you are wasting.
-
-Before reassigning a specific worker to a new route, read the latest completed timestamped report at `<project>/worker_report/<worker>/<timestamp>.md`. Its route assessment and reasoning must inform the decision; do not reassign while it is missing.
-  `pharos status <project>` at every control beat; `pharos start <project>` to
-  (re)launch loops — they resume from persisted memory, so restarting is cheap
-  and loses no verified work. Use `pharos stop <project>/<worker> --force` before
-  restarting one that is wedged.
-
-- **The monitor.** Keep `pharos monitor up <project>` running from the start of
-  the project — a tiny sampler that appends liveness / load / IO-CPU-pressure /
-  API-error lines to `monitor.jsonl`. It only observes; **you** act on what it
-  shows (a worker that died between beats → `pharos start`; sustained IO
-  pressure → find and stop the culprit before it takes the host down).
-  `pharos usage <project>` reads the accumulated numbers — tokens/cost per agent
-  group, elapsed time, worker-death and pressure history — whenever you or the
-  operator need them.
-
+- **Workers.** `pharos status` at every control beat. A dead or stuck loop is
+  restarted by the patrol within minutes; one that stays down, report.
+- **The verifier** is the one repair that is yours: when `fact_submit`
+  returns a verify-service error, `pharos verify up <project>` and confirm with
+  `pharos verify status`.
 - **The backend.** Rounds failing with API errors are an infrastructure fault,
-  not a hard problem: `pharos check-codex` tells you whether the
-  endpoint is answering and scans recent logs for API-failure signatures. **An
-  outage looks exactly like difficulty** — it produces empty results and quiet
-  logs. Establish which one you are facing before drawing any mathematical
+  not a hard problem: `pharos check-codex` tells you whether the endpoint is
+  answering and scans recent logs for API-failure signatures. **An outage
+  looks exactly like difficulty** — it produces empty results and quiet logs.
+  Establish which one you are facing before drawing any mathematical
   conclusion, and say which you established.
-
-- **Escalate only what is genuinely outside this project** — a dead host,
-  expired credentials, a full disk. Report it plainly with the evidence rather
-  than continuing to run against it.
+- **Everything else** — codex versions, credentials, the network, the disk,
+  IO pressure — you report plainly, with the evidence, in your `control/`
+  note and to the operator; you do not repair it.

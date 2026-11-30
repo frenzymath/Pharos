@@ -144,7 +144,7 @@ the board, never here in a second copy.
   expert-recommended routes and above nothing else yet.
 - **Every candidate gets a real probe before it can be parked** — try each
   once: a framed worker assignment or a helper investigation whose outcome
-  is recorded in that route's history on the board. A technique nobody tried
+  is recorded in that route's entry on the board. A technique nobody tried
   is an *untried* route, and the board says so; it is never quietly dropped.
 - The technique inventory also goes to global memory as findings (`gm_add`,
   kind `direction` or `plan`, one per technique with its identifiers), so

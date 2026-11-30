@@ -15,6 +15,7 @@ from typing import List, Optional, Tuple
 
 
 TASK_FILE = "TASK.md"
+NEXT_TASK_FILE = ".next_task.md"
 ROLE_FILE = ".role"
 PID_FILE = ".pid"
 LOCK_FILE = ".pid.lock"
@@ -219,8 +220,16 @@ def computation_dir(project: str) -> Path:
 
 def routes_md(project: str) -> Path:
     """The route board: the main agent's live strategy record, rewritten in
-    place; every checkpoint copies it (the `checkpoint` skill)."""
+    place; a checkpoint names it, never copies it (the `checkpoint` skill)."""
     return project_dir(project) / "ROUTES.md"
+
+
+def assignments_dir(project: str) -> Path:
+    """Every task a worker received, recorded when it became its ``TASK.md``
+    (``pharos.execution.tasks``): ``index.jsonl`` (one line each: seq, time,
+    worker, route, sha256, file, latest_report) and ``<seq>_<worker>.md``, the
+    text as installed."""
+    return project_dir(project) / "assignments"
 
 
 def checkpoints_dir(project: str) -> Path:
@@ -256,6 +265,17 @@ def human_report_dir(project: str) -> Path:
 def reporter_dir(project: str) -> Path:
     """The report writer's session home, separate from the main agent's sessions."""
     return project_dir(project) / "reporter"
+
+
+def evaluator_dir(project: str) -> Path:
+    """The progress evaluator's own session home (``pharos evaluate``): a
+    fresh session per evaluation, apart from the main agent's thread."""
+    return project_dir(project) / "evaluator"
+
+
+def evaluations_dir(project: str) -> Path:
+    """The independent progress evaluations, ``<YYYYMMDDTHHMMZ>.md`` each."""
+    return project_dir(project) / "evaluations"
 
 
 def chat_dir(project: str) -> Path:
@@ -322,6 +342,10 @@ class WorkerLayout:
     @property
     def task(self) -> Path:
         return self.dir / TASK_FILE
+
+    @property
+    def next_task(self) -> Path:
+        return self.dir / NEXT_TASK_FILE
 
     @property
     def role(self) -> Path:

@@ -47,5 +47,6 @@ result is a prompt to find the reason, not a conclusion.
   present.
 - Record honestly: a meaningful outcome goes to global memory as a finding
   **labeled as computational evidence**. Evidence is not proof — a fact that
-  leans on a computation must present the check in written, verifiable form,
-  and the verifier judges that text without rerunning anything.
+  leans on a computation must state precisely what was computed and name its
+  script in `computation/`; the verifier reproduces it, and only a finite
+  computation so stated counts as a checked step.

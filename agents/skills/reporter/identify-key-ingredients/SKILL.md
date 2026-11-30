@@ -130,4 +130,4 @@ reported whether or not they helped.
 - `fact_get` (`with_proof=True`), and `../fact_graph/facts/<fact_id>.md` for a known fact's `external_refs`
 - `search_arxiv_theorems` (confirm a cited statement and its version)
 - `gm_search` / `gm_get` (the technique inventory — kinds `direction`, `plan` — and the finding where an observation first appeared)
-- `../literature/SURVEY.md`, `../literature/notes/`, `../expert_guidance/INSTRUCTIONS.md`, `../expert_guidance/GUIDANCE.md`, the latest checkpoint's route board
+- `../literature/SURVEY.md`, `../literature/notes/`, `../expert_guidance/INSTRUCTIONS.md`, `../expert_guidance/GUIDANCE.md`, `../ROUTES.md`
