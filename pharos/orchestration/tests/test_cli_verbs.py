@@ -249,3 +249,30 @@ def test_scope_pins_own_project_refuses_siblings():
         expect_exit(scope.pin, "Other/xhigh", scope.MAIN, "P", verb="stop"))
     assert "needs a target" in str(
         expect_exit(scope.pin, None, scope.OPS, None, verb="status"))
+
+
+def test_service_status_without_a_project_covers_every_project(tmp: Path):
+    with _project_env(tmp, PHAROS_VERIFY_URL=None, VERIFY_PORT=None):
+        cli.do_new("P", roles="xhigh:1")
+        cli.do_new("Q", roles="xhigh:1")
+        seen = {}
+
+        def fake(kind):
+            def status(projects):
+                seen[kind] = list(projects)
+                return [{"project": p, "state": "down"} for p in projects]
+            return status
+
+        with patch.object(services, "verify_status", fake("verify")), \
+                patch.object(services, "index_status", fake("index")), \
+                patch.object(services, "monitor_status", fake("monitor")):
+            for kind in ("verify", "index", "monitor"):
+                rc, out = _run_main([kind, "status"])
+                assert rc == 0 and f"{kind}-P" in out and f"{kind}-Q" in out
+                assert sorted(seen[kind]) == ["P", "Q"]
+                rc, out = _run_main([kind, "status", "P"])
+                assert seen[kind] == ["P"]
+        # up and down still need a project.
+        for kind in ("verify", "index", "monitor"):
+            for action in ("up", "down"):
+                assert "needs a target" in str(expect_exit(cli.main, [kind, action]))

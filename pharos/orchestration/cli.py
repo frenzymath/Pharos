@@ -195,6 +195,15 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _service_target(args, sc: str, sc_project, *, verb: str):
+    """The project of a service verb. ``status`` without one, outside a project,
+    covers every project; ``up`` and ``down`` need one."""
+    from . import scope as _scope
+    if args.action == "status" and not args.project and sc == _scope.OPS:
+        return None
+    return _scope.pin(args.project, sc, sc_project, verb=verb)
+
+
 def _project_meta(project: str) -> Dict:
     """A project's project.json (roster, model, verify_port)."""
     path = L.project_dir(project) / "project.json"
@@ -314,7 +323,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"verify-{project}: port {r['old_port']} → {r['verify_port']} "
                   f"(workers pick it up at their next start; now `pharos verify up {project}`)")
             return 0
-        project = _scope.pin(args.project, sc, sc_project, verb="verify")
+        project = _service_target(args, sc, sc_project, verb="verify")
         if args.action == "up":
             r = services.verify_up(project)
             print(f"{r['service']}: {r['result']}")
@@ -326,7 +335,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 print(f"  {row['state']:<8} verify-{row['project']} :{row.get('port', '?')}")
 
     elif args.cmd == "index":
-        project = _scope.pin(args.project, sc, sc_project, verb="index")
+        project = _service_target(args, sc, sc_project, verb="index")
         if args.action == "up":
             r = services.index_up(project)
             print(f"{r['service']}: {r['result']}" + (f" (port {r['port']})" if r.get("port") else ""))
@@ -338,7 +347,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 print(f"  {row['state']:<12} index-{row['project']} :{row.get('port') or '-'}")
 
     elif args.cmd == "monitor":
-        project = _scope.pin(args.project, sc, sc_project, verb="monitor")
+        project = _service_target(args, sc, sc_project, verb="monitor")
         if args.action == "up":
             r = services.monitor_up(project)
             print(f"{r['service']}: {r['result']}")
