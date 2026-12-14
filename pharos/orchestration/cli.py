@@ -31,15 +31,27 @@ def _fmt_list(rows: List[Dict]) -> str:
     return "\n".join(lines) if rows else "(no projects under the agents root)"
 
 
+def _dur(s: Optional[float]) -> str:
+    if s is None:
+        return "—"
+    s = int(s)
+    return f"{s // 3600}h{s % 3600 // 60:02d}m" if s >= 3600 else f"{s // 60}m"
+
+
 def _fmt_status(rows: List[Dict]) -> str:
     head = (f"{'WORKER':<14}{'LABEL':<12}{'STATE':<13}{'ROUND':>6}  {'AGE':>7}  "
-            f"{'ACTIVE':>8}  {'LAST_FACT':<16}")
+            f"{'ACTIVE':>8}  {'ROUTE':<8}{'TASK':>6}  {'TASK_AGE':>8}  {'REPORT':>7}  "
+            f"{'NEXT':<7}{'LAST_FACT':<16}")
     lines = [head, "-" * len(head)]
     for r in rows:
         age = f"{r['age_s']:.0f}s" if r["age_s"] is not None else "—"
         active = f"{r['silent_s']:.0f}s ago" if r.get("silent_s") is not None else "—"
+        seq = f"#{r['task_seq']}" if r.get("task_seq") is not None else "—"
         lines.append(f"{r['worker']:<14}{r['label']:<12}{r['state']:<13}"
-                     f"{r['round']:>6}  {age:>7}  {active:>8}  {str(r['last_fact_id'] or '—'):<16}")
+                     f"{r['round']:>6}  {age:>7}  {active:>8}  "
+                     f"{str(r.get('route') or '—'):<8}{seq:>6}  {_dur(r.get('task_age_s')):>8}  "
+                     f"{_dur(r.get('report_age_s')):>7}  {'queued' if r.get('queued') else '—':<7}"
+                     f"{str(r['last_fact_id'] or '—'):<16}")
     return "\n".join(lines)
 
 
@@ -91,7 +103,13 @@ def build_parser() -> argparse.ArgumentParser:
                      help="exercise render, TeX and matlas for real; essentials become FAIL")
     doc.add_argument("--json", action="store_true")
 
-    a = sub.add_parser("assign", help="write a worker's per-round TASK.md")
+    ev = sub.add_parser("evaluate", help="an independent progress evaluation of a project "
+                                         "(a fresh evaluator session) -> evaluations/")
+    ev.add_argument("project")
+    ev.add_argument("--since", default=None,
+                    help="window start, UTC ISO time (default: four hours ago)")
+
+    a = sub.add_parser("assign", help="give a worker its next task: its TASK.md from the next round on")
     a.add_argument("target", nargs="?", help="<worker> here, <project>/<worker> from the root")
     a.add_argument("--task", default=None)
     a.add_argument("--file", default=None)
@@ -100,7 +118,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("start", help="launch worker loop(s)")
     s.add_argument("target", nargs="?")
 
-    st = sub.add_parser("status", help="worker liveness + progress")
+    st = sub.add_parser("status", help="worker liveness + progress + the current task")
     st.add_argument("target", nargs="?")
     st.add_argument("--json", action="store_true")
 
@@ -111,6 +129,10 @@ def build_parser() -> argparse.ArgumentParser:
     sa = sub.add_parser("sub", help="run a main-agent helper subagent in subagents/subN")
     sa.add_argument("target", nargs="?", help="<project> or <project>/subN (subN reuses that home)")
     sa.add_argument("prompt", nargs="*", help="the question for the helper")
+
+    nd = sub.add_parser("new-directions", help="a helper proposing new directions now "
+                                               "(agents/contracts/new_directions.md) -> subagents/")
+    nd.add_argument("project", nargs="?")
 
     v = sub.add_parser("verify", help="this project's verify service")
     v_sub = v.add_subparsers(dest="action", required=True)
@@ -290,7 +312,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     elif args.cmd == "assign":
         target = _scope.pin(args.target, sc, sc_project, verb="assign", need_worker=True)
         r = do_assign(target, _task_from_args(args))
-        print(f"assigned {r['worker']} -> {r['task_file']}")
+        note = " (replaces the task queued before)" if r["replaced_queued"] else ""
+        if r["seq"] is None:
+            print(f"queued for {r['worker']}: it becomes {r['task_file']} when the "
+                  f"current round ends{note}")
+        else:
+            print(f"assigned {r['worker']} -> {r['task_file']} (#{r['seq']}){note}")
 
     elif args.cmd == "start":
         for r in do_start(_scope.pin(args.target, sc, sc_project, verb="start")):
@@ -307,6 +334,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     elif args.cmd == "sub":
         target = _scope.pin(args.target, sc, sc_project, verb="sub")
         return subagent.run(target, " ".join(args.prompt))
+
+    elif args.cmd == "new-directions":
+        project = _scope.pin(args.project, sc, sc_project, verb="new-directions")
+        return subagent.run(project, L.contract("new_directions").read_text(encoding="utf-8"))
 
     elif args.cmd == "verify":
         if args.action == "port":
@@ -376,6 +407,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     elif args.cmd == "report":
         from .report import run as report_run
         return report_run(_scope.pin(args.project, sc, sc_project, verb="report"))
+
+    elif args.cmd == "evaluate":
+        from .evaluate import run as evaluate_run
+        return evaluate_run(_scope.pin(args.project, sc, sc_project, verb="evaluate"),
+                            since=args.since)
 
     elif args.cmd == "paper":
         from .paper import dispatch as paper_dispatch

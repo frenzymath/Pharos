@@ -171,27 +171,49 @@ def test_main_start_pins_project_env_inside_tmux_command(tmp: Path):
         launch = run.call_args_list[1].args[0]
         assert f"CODEX_HOME={L.main_codex_home('P')}" in launch
         assert "PHAROS_CODEX_MODEL=project-model" in launch
+        assert "--no-daemon" in launch
+
+
+def _echo_codex(tmp: Path) -> Path:
+    """A codex stand-in that logs its argv, CODEX_HOME and the prompt it was fed."""
+    fake = tmp / "fake_codex"
+    fake.write_text("#!/usr/bin/env python3\n"
+                    "import sys, os\n"
+                    "sys.stdout.write('ARGV=' + ' '.join(sys.argv[1:]) + '\\n')\n"
+                    "sys.stdout.write('HOME=' + os.environ.get('CODEX_HOME','') + '\\n')\n"
+                    "sys.stdout.write('PROMPT=' + sys.stdin.read())\n", encoding="utf-8")
+    fake.chmod(0o755)
+    return fake
 
 
 def test_sub_verb_provisions_and_runs(tmp: Path):
     """Subagents receive the prompt on stdin and reuse a named session home."""
-    fake = tmp / "fake_codex"
-    fake.write_text("#!/usr/bin/env python3\n"
-                    "import sys, os\n"
-                    "sys.stdout.write('HOME=' + os.environ.get('CODEX_HOME','') + '\\n')\n"
-                    "sys.stdout.write('PROMPT=' + sys.stdin.read())\n", encoding="utf-8")
-    fake.chmod(0o755)
     with _project_env(tmp, PHAROS_VERIFY_URL=None, VERIFY_PORT=None,
-                      PHAROS_CODEX_BIN=str(fake)):
-        cli.do_new("p_sub", roles="xhigh:1")
+                      PHAROS_CODEX_MODEL="shell-model",
+                      PHAROS_CODEX_BIN=str(_echo_codex(tmp))):
+        cli.do_new("p_sub", roles="xhigh:1", model="project-model")
         assert cli.main(["sub", "p_sub", "why", "is", "X", "true?"]) == 0
         home = tmp / "agents" / "p_sub" / "subagents" / "sub1"
         body = next((home / "logs").glob("*.log")).read_text()
+        assert "--model project-model" in body
         assert f"HOME={home / '.codex-home'}" in body
-        assert "PROMPT=why is X true?" in body
+        assert f"PROMPT=Project root: {home.parent.parent}\n\nwhy is X true?" in body
         assert cli.main(["sub", "p_sub/sub1", "follow up"]) == 0    # reuse, not sub2
         assert not (home.parent / "sub2").exists()
         assert cli.main(["sub", "p_sub"]) == 2                      # question required
+
+
+def test_new_directions_is_a_helper_on_the_brief(tmp: Path):
+    """pharos new-directions runs one helper whose question is the
+    new-directions brief, in the next subagents/subN."""
+    with _project_env(tmp, PHAROS_VERIFY_URL=None, VERIFY_PORT=None,
+                      PHAROS_CODEX_BIN=str(_echo_codex(tmp))):
+        cli.do_new("p_nd", roles="xhigh:1")
+        assert cli.main(["new-directions", "p_nd"]) == 0
+        log = next((tmp / "agents" / "p_nd" / "subagents" / "sub1" / "logs").glob("*.log"))
+        brief = L.contract("new_directions").read_text(encoding="utf-8")
+        pdir = tmp / "agents" / "p_nd"
+        assert f"PROMPT=Project root: {pdir}\n\n" + brief in log.read_text(encoding="utf-8")
 
 
 def test_chat_launches_with_full_permissions(tmp: Path, monkeypatch):
@@ -232,9 +254,10 @@ def test_scope_by_directory(tmp: Path):
     assert scope.current(pdir) == (scope.MAIN, "P")
     assert scope.current(pdir / "workers" / "xhigh") == (scope.NONE, "P")
 
-    for verb in ("new", "list", "main", "doctor"):                # ops-only
+    for verb in ("new", "list", "main", "doctor", "evaluate"):    # ops-only
         assert "ops agent" in str(expect_exit(scope.check, verb, pdir))
     assert scope.check("status", pdir) == (scope.MAIN, "P")
+    assert scope.check("new-directions", pdir) == (scope.MAIN, "P")
     for verb in ("status", "assign"):
         assert "not available here" in str(expect_exit(scope.check, verb,
                                                         pdir / "workers" / "xhigh"))

@@ -42,7 +42,7 @@ Facts or methods discovered in one strategy may substantially help another strat
 
 ## Output Contract
 
-A new allocation: which workers move to which strategy, issued as tasks (`pharos assign`, each a full TASK.md carrying the strategy's context and the cross-approach findings it should draw on), and the allocation with its reasons recorded on `ROUTES.md` (its format: `$checkpoint`). A strategy terminated here is terminated under `$determining-when-to-abandon-a-proof-strategy`.
+A new allocation: which workers move to which strategy, issued as tasks (`pharos assign`, each a full TASK.md carrying the strategy's context and the cross-approach findings it should draw on), and the allocation recorded on `ROUTES.md` (its format: `$checkpoint`), its reasons in your `control/` note. A strategy terminated here is terminated under `$determining-when-to-abandon-a-proof-strategy`.
 
 ## Tools
 

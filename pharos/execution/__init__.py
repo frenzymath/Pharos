@@ -7,6 +7,7 @@ from .layout import (
     DEADLINE_FILE,
     LOCK_FILE,
     LOGS_DIR,
+    NEXT_TASK_FILE,
     PID_FILE,
     ROLE_FILE,
     STATUS_FILE,
@@ -51,6 +52,7 @@ __all__ = [
     "parse_roles",
     # control-file name constants
     "TASK_FILE",
+    "NEXT_TASK_FILE",
     "ROLE_FILE",
     "PID_FILE",
     "LOCK_FILE",

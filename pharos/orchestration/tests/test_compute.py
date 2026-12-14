@@ -64,3 +64,10 @@ def test_compute_is_allowed_everywhere(tmp: Path):
     assert scope.check("compute", pdir / "workers" / "xhigh")[0] == scope.NONE
     assert scope.check("compute", pdir)[0] == scope.MAIN
     assert scope.check("compute", tmp)[0] == scope.OPS
+
+
+def test_slice_name_is_per_deployment():
+    with env(PHAROS_COMPUTE_SLICE=None):
+        assert compute.slice_name() == "pharos-compute.slice"
+    with env(PHAROS_COMPUTE_SLICE="pharos2-compute.slice"):
+        assert compute.slice_name() == "pharos2-compute.slice"

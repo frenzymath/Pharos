@@ -1,13 +1,14 @@
 """Run successive worker sessions, resuming from persisted project memory.
 
 Launched detached by ``pharos start`` (``python -m pharos.execution <worker_dir>``).
-Each round runs one ``codex exec`` session. The loop stops at a round boundary
-on a ``.stop`` flag, the project deadline, or the configured round limit.
+Each round runs one ``codex exec`` session, after installing the task
+``pharos assign`` queued, if any. The loop stops at a round boundary on a
+``.stop`` flag, the project deadline, or the configured round limit.
 Configuration is read at call time; ``pharos.codex`` resolves the command.
 
 Environment:
   PHAROS_CODEX_BIN            override the codex command (default: `codex` on PATH)
-  PHAROS_WORKER_MODEL         worker model (default "gpt-6-astra")
+  PHAROS_WORKER_MODEL         worker model (default "gpt-6.2-astra")
   PHAROS_ROUND_BEAT           seconds to sleep between rounds (default 5)
   PHAROS_ROUND_HARD_TIMEOUT   per-round hard timeout, seconds (default 14400 = 4h)
   PHAROS_MAX_ROUNDS           round backstop, 0 = unlimited (default 0)
@@ -30,6 +31,7 @@ from typing import Optional
 
 from . import layout as L
 from . import scaffold
+from . import tasks
 from pharos import codex
 
 _FACT_ID_RE = re.compile(r'"?fact_id"?\s*[:=]\s*"?([0-9a-f]{16})"?')
@@ -158,6 +160,18 @@ def run_round(wl: L.WorkerLayout, role: dict, prompt: str, log_path: Path,
             _Child.proc = None
 
 
+def _install_next(wl: L.WorkerLayout) -> None:
+    """The task ``pharos assign`` queued becomes TASK.md before the next round.
+    If that fails, the worker keeps its current task and the queued one waits."""
+    try:
+        row = tasks.install_next(wl)
+    except Exception as exc:
+        print(f"[worker_loop] queued task not installed, TASK.md unchanged: {exc!r}", flush=True)
+        return
+    if row:
+        print(f"[worker_loop] installed task #{row['seq']}", flush=True)
+
+
 def _cleanup_pid(wl: L.WorkerLayout) -> None:
     """Remove our own .pid if it still points at us (clean exit only)."""
     pf = wl.pid
@@ -220,11 +234,13 @@ def main(worker_dir: str) -> int:
             if max_rounds and rnd >= max_rounds:
                 write_status(wl, state="max_rounds")
                 break
+            _install_next(wl)
 
             rnd += 1
             log_path = wl.logs / f"round_{rnd}.log"
             round_started = time.time()
-            write_status(wl, state="running", round=rnd, round_started_at=round_started)
+            write_status(wl, state="running", round=rnd, round_started_at=round_started,
+                         hard_timeout=hard_timeout)
             rc = run_round(wl, role, prompt, log_path, hard_timeout)
             consec_fail = consec_fail + 1 if rc not in (0, 124) else 0
             write_status(

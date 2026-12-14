@@ -11,7 +11,7 @@ Use this skill to decide when a proof strategy — a route on the board, pursued
 
 Read, for the route in question:
 
-- its recent assessment (`$assessing-genuine-mathematical-progress`) and its history on the board;
+- its recent assessment (`$assessing-genuine-mathematical-progress`) and its entry on the board;
 - its workers' `counterexample`, `dead_end`, and `obstacle` findings, and what the repair attempts after a counterexample produced;
 - what its workers have submitted recently — facts, and the rejections in the `verification` traces.
 

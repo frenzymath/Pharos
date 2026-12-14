@@ -9,13 +9,15 @@
 | Operations session | Configure the deployment, launch projects, and inspect their processes from the repository root |
 | Project main agent | Organize research routes, assign work, record progress, and coordinate writing |
 | Workers | Develop proofs and submit results for verification |
-| Helpers | Return literature summaries and other advice to the main agent |
+| Helpers | Return literature summaries, proposed new directions, and other advice to the main agent |
 | Proof verifier | Review each submission in a fresh session |
 | Reporter and writing roles | Produce progress reports, paper sections, and paper reviews |
+| Evaluator | Grade recent progress in a fresh session outside the main agent's context |
 
-Each project has its own main agent. Workers receive direction through `TASK.md`
-and carry unfinished arguments across rounds in their private local memory.
-Helpers' advice can inform research but does not create a verified fact.
+Each project has its own main agent. Workers receive direction through
+`TASK.md`, which a new assignment replaces at the next round boundary, and carry
+unfinished arguments across rounds in their private local memory. Helpers'
+advice can inform research but does not create a verified fact.
 
 ## Routes and checkpoints
 
@@ -24,11 +26,12 @@ status, evidence, obstruction, next question, and worker allocation. Routes from
 expert guidance and the literature survey remain visible alongside the main
 agent's own proposals, including routes that are parked or closed.
 
-A checkpoint is a complete, dated audit that includes the route board and the
-established results, missing steps, and next decisions. It is published once;
-later changes go into a new checkpoint. The main agent reads the current board,
-latest checkpoint, and expert guidance when resuming. The running main session
-carries out these reviews according to its contract.
+A checkpoint is a complete, dated audit that names the route board it reviewed
+and records the established results, missing steps, and next decisions. It is
+published once; later changes go into a new checkpoint. When resuming or after a
+context compaction, the main agent reads the problem, operator preferences,
+expert guidance, the latest checkpoint's head, and the board's status lines. The
+running main session carries out these reviews according to its contract.
 
 ## Verification and memory
 
@@ -50,8 +53,9 @@ first previews dependent facts, then archives the confirmed cascade.
 
 MCP permissions govern store tools: main agents may add findings and revoke
 facts but cannot submit facts; workers may submit; readers cannot write;
-verifiers have literature search and read predecessor files directly. Unknown
-roles receive the verifier's tool set. See [CLI and tools](cli-and-tools.md).
+verifiers have literature search, read predecessor files directly, and run
+computational checks through `pharos compute`. Unknown roles receive the
+verifier's tool set. See [CLI and tools](cli-and-tools.md).
 
 ## Reports and papers
 

@@ -8,18 +8,21 @@ description: Driving the worker swarm — the commands, what a TASK.md must cont
 ## Commands (run from your project directory; project implicit)
 
 ```bash
-pharos assign <worker> --file <path>  # overwrite that worker's TASK.md from a file you wrote (replaces, never appends)
+pharos assign <worker> --file <path>  # that worker's next task, from a file you wrote: its TASK.md from the next round on
 pharos assign <worker> --task "…"     # the same, inline — only for a short redirect
-pharos start [<worker>]               # (re)launch loop(s) — resumes from memory, cheap
-pharos status                         # liveness + round + last fact per worker
-pharos stop [<worker>] [--force]      # graceful at the round boundary / kill now
+pharos start [<worker>]               # start the swarm, or a worker you stopped — a dead loop is restarted for you
+pharos status                         # per worker: liveness, round, route, task #seq and age, latest report age, queued task
+pharos stop [<worker>] [--force]      # stop a worker: graceful at the round boundary / kill now
 pharos sub "question…"                # exploratory subagent — advice, never facts
-pharos monitor up · pharos usage       # keep the sampler running; read the numbers
+pharos usage                          # tokens, cost, worker deaths, pressure
 ```
 
 ## What a TASK.md is
 
-Before replacing an existing assignment, read the worker's latest completed report at `<project>/worker_report/<worker>/<timestamp>.md`; reassignment is forbidden until its route reasoning has been considered.
+Before giving a worker a new task, read its latest report at
+`<project>/worker_report/<worker>/<timestamp>.md` — the opening first
+(`head -20`), the rest when the decision needs it; its view of whether the
+route is worth continuing, and why, informs the new task.
 
 `TASK.md` is the worker's **only** steering input: there is no strategy
 channel beside it, workers never read your checkpoints, and each round is a
@@ -28,11 +31,20 @@ to understand its statement *in context* is in this file or reachable from a
 path in it. Write it as you would brief a strong colleague who
 just walked in: the picture, the question, the materials.
 
-Draft it as a file (`tasks/<worker>_<stamp>.md` in your project directory
-is a fine habit — the drafts are your own record), then `pharos assign
-<worker> --file …`.
+Draft it as a file, then `pharos assign <worker> --file …`. A worker always
+finishes its round on the task it started: the new task is queued — one per
+worker, a later assign replaces it — and becomes its `TASK.md` before the next
+round, at once if no loop is running. Nothing needs stopping or restarting:
+queue the next task as soon as you know it. The engine records each task when
+it reaches the worker, under `assignments/` (an `index.jsonl` line, with the
+report that was the worker's latest, and the text, numbered `#<seq>`), so you
+need no copy of your own; the number is how an assignment is referred to on
+`ROUTES.md`.
 
 ```
+---
+route: <CODE>            # the route this task serves — its code on ROUTES.md
+---
 # <worker> — <date>
 
 ## Where the project stands

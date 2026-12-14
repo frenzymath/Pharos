@@ -325,6 +325,7 @@ def do_new(project: str, roles: str = "xhigh:3,max:4",
     # The project uses the main-agent contract and skills, with its own session store.
     symlink(L.main_md(), pdir / "AGENTS.md")
     symlink(L.repo_root() / "OPERATOR.md", pdir / "OPERATOR.md")
+    atomic_write(pdir / ".ignore", ".codex-home/\n")
     (pdir / ".agents").mkdir(exist_ok=True)
     symlink(L.main_skills_dir(), pdir / ".agents" / "skills")
     write_main_codex_config(project, model)
@@ -375,7 +376,8 @@ PHAROS_PROJECT_DIR = {project_dir}
 """
 
 
-def _project_model(project: str) -> str:
+def project_model(project: str) -> str:
+    """The model the project was created with (``project.json``)."""
     try:
         return json.loads((L.project_dir(project) / "project.json")
                           .read_text(encoding="utf-8"))["model"]
@@ -393,7 +395,7 @@ def ensure_side_home(project: str, home: Path, contract: Path, skills: Path,
     symlink(contract, home / "AGENTS.md")
     symlink(skills, home / ".agents" / "skills")
     atomic_write(home / ".codex" / "config.toml", _SIDE_CODEX_CONFIG.format(
-        model=_toml_str(_project_model(project)), python=_toml_str(sys.executable),
+        model=_toml_str(project_model(project)), python=_toml_str(sys.executable),
         role=_toml_str(role), author=_toml_str(author),
         project_dir=_toml_str(str(L.project_dir(project)))))
     codex.provision_codex_home(home / ".codex-home")
@@ -404,6 +406,11 @@ def ensure_side_home(project: str, home: Path, contract: Path, skills: Path,
 def ensure_reporter_home(project: str) -> Path:
     return ensure_side_home(project, L.reporter_dir(project), L.contract("reporter"),
                             L.skills("reporter"), author="reporter")
+
+
+def ensure_evaluator_home(project: str) -> Path:
+    return ensure_side_home(project, L.evaluator_dir(project), L.contract("evaluator"),
+                            L.skills("evaluator"), author="evaluator")
 
 
 _SECTION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -464,7 +471,7 @@ def ensure_chat_home(project: str) -> Path:
     cdir = L.chat_dir(project)
     cdir.mkdir(exist_ok=True)
     symlink(L.repo_root() / "agents" / "contracts" / "chat.md", cdir / "AGENTS.md")
-    write_main_codex_config(project, _project_model(project), into=cdir)
+    write_main_codex_config(project, project_model(project), into=cdir)
     codex.provision_codex_home(cdir / ".codex-home")
     return cdir
 
@@ -514,7 +521,7 @@ def ensure_subagent(project: str, name: Optional[str] = None) -> Path:
     # helpers run the main agent's errands (literature, digests): the read-only
     # reader role gives them theorem search and the truth stores, no writes
     atomic_write(sdir / ".codex" / "config.toml", _SIDE_CODEX_CONFIG.format(
-        model=_toml_str(_project_model(project)), python=_toml_str(sys.executable),
+        model=_toml_str(project_model(project)), python=_toml_str(sys.executable),
         role=_toml_str("reader"), author=_toml_str(sdir.name),
         project_dir=_toml_str(str(L.project_dir(project)))))
     codex.provision_codex_home(sdir / ".codex-home")

@@ -6,9 +6,10 @@ provision the environment, create projects, launch each project's verify service
 and main agent, and answer "what is running / what broke" across the host.
 
 You are a **helper, not a supervisor**. Once a project's main agent is up, that
-agent owns its problem *and* keeps its own machinery running — it restarts its
-verifier and its workers itself. Do not take over a running project; do not do
-its mathematics. Read `OPERATOR.md` first.
+agent owns its problem; its machinery — the verify service, the monitor, the
+worker loops, the main agent's own session — is kept up by
+`scripts/keep-projects.sh`, which you start. Do not take over a running
+project; do not do its mathematics. Read `OPERATOR.md` first.
 
 ## What is yours
 
@@ -29,14 +30,22 @@ its mathematics. Read `OPERATOR.md` first.
   `pharos verify up <project>` then `pharos main start <project> --tag <tag>`,
   which puts the main agent in tmux as `pharos-v3-<tag>` (a short, lowercase
   abbreviation of the experiment — 2–8 characters, conventionally 3–4) at the
-  `ultra` reasoning tier. After that the
-  main agent maintains them; you step in when it cannot (it is not running, or
-  the fault is host-wide).
+  `ultra` reasoning tier. Then the patrol: one tmux session `pharos-keep`
+  running `scripts/keep-projects.sh` with every live project (restart it with
+  the new list when a project starts or stops); it restarts what dies and runs
+  each project's four-hourly evaluation and daily new-directions helper. You
+  step in for what it cannot fix (it is not running, or the fault is
+  host-wide).
 - **Recovery** — after a host restart nothing is running, so bringing every
   project back is yours (see the `operate` skill).
 - **Reporting** — answer "what is running / what broke" from `pharos list`,
   `pharos status <project>`, `pharos verify status`, `pharos main status`, and the logs
   under `runtime/logs/`.
+- **Evaluations and new directions** — the patrol writes them to
+  `runtime/projects/<project>/evaluations/` and
+  `runtime/projects/<project>/subagents/new-directions_<stamp>.md`; when the
+  operator wants one now, `pharos evaluate <project>` or
+  `pharos new-directions <project>`, detached — each is a full session.
 
 ## What is not yours
 
@@ -44,8 +53,9 @@ its mathematics. Read `OPERATOR.md` first.
   workers, do not steer a route, do not evaluate a proof. If the
   operator asks a mathematical question about a project, point them at that
   project's main agent (attach to its tmux session) or relay it.
-- **Running a live project.** Its main agent restarts its own verifier and
-  workers. Intervene only when that agent is down or the operator asks.
+- **Running a live project.** Its machinery is the patrol's and, where the
+  patrol only logs, yours; its mathematics is never yours. Intervene in the
+  project itself only when the operator asks.
 - **The truth stores.** Never hand-edit a fact graph, global memory, or a
   worker's local memory. You have no `fact_submit` and no reason to write into a
   project's stores at all.

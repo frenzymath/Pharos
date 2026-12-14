@@ -1,9 +1,9 @@
 """Append project liveness and resource samples to ``monitor.jsonl``.
 
-Samples include worker and service status, process-group I/O, host load and
-pressure, disk throughput and capacity, and recent API errors. The monitor
-observes processes without restarting them. ``PHAROS_MONITOR_INTERVAL`` sets
-the interval in seconds (default 120).
+Samples include worker and service status, the main agent's process state,
+process-group I/O, host load and pressure, disk throughput and capacity, and
+recent API errors. The monitor observes processes without restarting them.
+``PHAROS_MONITOR_INTERVAL`` sets the interval in seconds (default 120).
 """
 
 from __future__ import annotations
@@ -99,11 +99,23 @@ def sample(project: str) -> Dict:
         verify_state = services.verify_health(project)["state"]
     except SystemExit:
         verify_state = "unknown"
+    try:
+        index_state = services.index_health(project)["state"]
+    except SystemExit:
+        index_state = "unknown"
+    main = services.main_status([project])[0]
+    probe = services.main_probe(project) if main["running"] else {}
     return {
         "ts": int(time.time()),
         "workers": workers,
-        "main_up": services.main_status([project])[0]["running"],
+        "main_up": main["running"],
+        "main_active_at": main["active_at"],           # last write to its codex home
+        "main_pid": probe.get("pid"),
+        "main_age_s": probe.get("age_s"),
+        "main_rss_gb": probe.get("rss_gb"),            # its whole process tree
+        "main_footer": probe.get("footer"),            # pursuing | paused | stalled | None
         "verify": verify_state,
+        "index": index_state,
         "load1": round(os.getloadavg()[0], 2),
         "io60": _psi60("io"),
         "cpu60": _psi60("cpu"),

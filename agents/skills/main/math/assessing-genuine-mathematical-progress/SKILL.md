@@ -11,9 +11,9 @@ Use this skill to evaluate the mathematical progress of one proof approach — a
 
 Read, for the one approach under evaluation:
 
-- the route's entry on `ROUTES.md` — its frontier statement before and its history;
+- the route's entry on `ROUTES.md` (its frontier statement) and your earlier assessments of it in `control/`;
 - what its workers produced in the last two hours: verified facts (`fact_search` / `fact_get`), their findings and rejections (`gm_search`, then `gm_get`), their reports;
-- for criterion 4, what earlier explorations of the same approach ran into: the survey (`literature/SURVEY.md`), the swarm's `dead_end` findings, the board's history.
+- for criterion 4, what earlier explorations of the same approach ran into: the survey (`literature/SURVEY.md`), the swarm's `dead_end` findings, the board's dead and parked routes.
 
 ## Procedure
 
@@ -51,7 +51,7 @@ A proof approach may show significant progress and then stall, or it may encount
 
 ## Output Contract
 
-One classification per approach — **substantial progress**, **modest but real progress**, or **lack of progress** — with the criterion it rests on and the evidence (the fact, the reduction, the obstacle passed), written into the route's history on `ROUTES.md` and carried into the progress section of the next checkpoint (`$checkpoint`). The classification is what `$evaluating-all-proof-strategies-and-allocating-workers` allocates on.
+One classification per approach — **substantial progress**, **modest but real progress**, or **lack of progress** — with the criterion it rests on and the evidence (the fact, the reduction, the obstacle passed), written into your `control/` note for the beat and carried into the progress section of the next checkpoint (`$checkpoint`). The classification is what `$evaluating-all-proof-strategies-and-allocating-workers` allocates on.
 
 ## Tools
 

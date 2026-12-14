@@ -89,13 +89,15 @@ confirmation before starting the main agent; tell them that from then on
 instructions go to the main agent directly (attach its tmux session). After
 `pharos main start`, this folder is the main agent's; you never edit it again.
 
-**4. Bring up its verifier.** Required before any fact can exist:
+**4. Bring up its verifier and its index.** The verifier is required before any
+fact can exist; the index is the one copy of the project's search caches:
 
 ```bash
 pharos verify up <project>
+pharos index up <project>
 ```
 
-If it fails because the port is held by another process, another Pharos
+If `verify up` fails because the port is held by another process, another Pharos
 deployment on this host owns that port (`pharos new` allocates from the same
 base in every deployment; `pharos verify status` says `foreign` for a live one).
 That is routine, not a decision to bring to the operator: move the project to
@@ -124,7 +126,15 @@ tier, which the project's generated `.codex/config.toml` sets. The main agent
 is the strategy brain and is the only session at that tier; workers and the
 verifier keep their own.
 
-**6. Hand off and report.** The main agent creates its Goal, assigns workers,
+**6. Put it under the patrol.** One tmux session runs `scripts/keep-projects.sh`
+over every live project; restart it with the new list:
+
+```bash
+tmux kill-session -t pharos-keep 2>/dev/null
+tmux new-session -d -s pharos-keep "scripts/keep-projects.sh <every live project>"
+```
+
+**7. Hand off and report.** The main agent creates its Goal, assigns workers,
 and starts the swarm — *you do not assign work*. Tell the operator: the project
 directory, the verify port, and
 
@@ -140,7 +150,7 @@ like a hard problem.
 
 ```bash
 pharos list                     # projects + live worker counts
-pharos status <project>         # per-worker liveness, round, last fact
+pharos status <project>         # per-worker liveness, round, current task, last fact
 pharos verify status            # verify services (per project, with health)
 pharos main status              # which experiments have a live main agent
 tmux ls                        # the sessions themselves (pharos-v3-*)
@@ -160,11 +170,12 @@ project shutdown, preserve its research files and work in this order:
    A tag or PID file alone is not proof of ownership; leave ambiguous processes
    untouched and report them. Recheck ownership before each stop/down command
    or signal; signal a whole group only if all members belong to this project.
-2. Disable any external restarter for this project, then end the confirmed main
-   session with `tmux kill-session -t =pharos-v3-<tag>` and terminate any surviving
-   main process, so it cannot restart workers or services. The bundled
-   `keep-mains.sh` does not recreate an ended session; leave it running for
-   other projects.
+2. Disable any external restarter for this project — the patrol restarts an
+   ended main session, services, and workers, so restart `pharos-keep` without
+   this project (step 6 above), or end it if no other project remains — then
+   end the confirmed main session with `tmux kill-session -t =pharos-v3-<tag>`
+   and terminate any surviving main process, so it cannot restart workers or
+   services.
 3. Run `pharos stop <project> --force` for immediate worker shutdown, or omit
    `--force` and wait for current rounds to finish if requested. Use
    `pharos paper --project <project> status` to enumerate section loops and
@@ -198,13 +209,14 @@ Then, **for every project that should be running** (`pharos list`):
 
 ```bash
 pharos verify up <project>
+pharos index up <project>
 pharos main start <project>          # the tag is already in project.json
 pharos start <project>               # worker loops resume from persisted memory
 ```
 
-Enumerate the projects rather than trusting a saved list; ask the operator which
-projects should come back if it is not obvious. Finish with `pharos verify status`
-and report what is up.
+then the patrol over all of them (step 6 above). Enumerate the projects rather
+than trusting a saved list; ask the operator which projects should come back if
+it is not obvious. Finish with `pharos verify status` and report what is up.
 
 ## Diagnose a stall
 
@@ -218,10 +230,12 @@ Work outward from the cheapest check.
 | main agent unresponsive | `tmux attach -t pharos-v3-<tag>`; if the session is gone, `pharos main start <p>` |
 | everything looks up, nothing progresses | attach to the main agent and ask — the blockage is mathematical, not operational |
 
-A running project fixes itself: its main agent restarts its own verifier and
-workers as part of its control beat. So a project that is *down* usually means
-its **main agent** is down — check that before restarting services under a live
-agent, which only duplicates its work.
+A running project's machinery is restarted by the patrol
+(`scripts/keep-projects.sh`, tmux `pharos-keep`, log
+`runtime/logs/keep-projects.log`). So a project that is *down* usually means the
+patrol is down, or does not list it — check that first; what the patrol only
+logs (a verify or index port held by another process, a worker in error,
+failing or silent, a restart that did not take) is yours.
 
 **An outage must not look like absence.** A backend that is down, rate-limited,
 or misconfigured produces empty results and quiet logs, which reads exactly like
