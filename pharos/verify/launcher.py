@@ -7,7 +7,7 @@ the command, model, and effort settings at call time.
 
 Config (env):
   PHAROS_CODEX_BIN,
-  PHAROS_VERIFY_MODEL (default gpt-6-astra),
+  PHAROS_VERIFY_MODEL (default gpt-6.2-astra),
   PHAROS_VERIFY_EFFORT (default max),
   CODEX_TIMEOUT_SECONDS (0 = no timeout),
   VERIFY_AGENT_HOME    the codex `-C` dir — in production <project>/verifier/,
@@ -156,7 +156,7 @@ def run_codex_verification(run_id: str, statement: str, proof: str) -> Dict[str,
     ensure_agent_home()  # provision the codex -C home on a fresh checkout (idempotent)
     cmd = build_codex_command()
     prompt = build_prompt(run_id=run_id, statement=statement, proof=proof)
-    env = codex.subprocess_env(cmd[0])
+    env = codex.subprocess_env(cmd[0], tmpdir=_agent_home() / "tmp")
 
     started_at = datetime.now(timezone.utc).isoformat()
     try:

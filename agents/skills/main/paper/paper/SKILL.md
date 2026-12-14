@@ -40,7 +40,7 @@ remember their section and their earlier verdicts; you never re-explain.
 ## Stage 1 — the outline, and why you keep coming back to it
 
 Two skills, in order. `$paper-structure-planning` is the thinking: from the
-latest checkpoint, which statements are the key theorems, which concepts
+latest checkpoint and `ROUTES.md`, which statements are the key theorems, which concepts
 deserve a name and a definition, how the body is cut into sections.
 `$outline-file-writing` is the file: `paper/OUTLINE.tex`, a bare LaTeX body
 that compiles through the project template — the macro block for the global

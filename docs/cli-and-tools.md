@@ -14,9 +14,10 @@ The parser and scope rules are in [cli.py](../pharos/orchestration/cli.py) and
 | `main start`, `main status` | Manage resident main sessions from outside project folders |
 | `assign`, `start`, `status`, `stop` | Set worker tasks and control their loops |
 | `verify`, `index`, `monitor` | Start, stop, and inspect project services |
-| `sub` | Run a main-agent helper |
+| `sub`, `new-directions` | Run a main-agent helper, or one that proposes new research directions |
 | `chat` | Open a separate discussion session |
 | `report`, `render` | Write progress reports and render Markdown to PDF |
+| `evaluate` | Grade a project's recent progress in an independent session |
 | `paper` | Assign sections, run and inspect writing loops, verify, and build papers |
 | `compute` | Run a script from the project's computation folder under configured limits |
 | `usage` | Read recorded token and runtime statistics |

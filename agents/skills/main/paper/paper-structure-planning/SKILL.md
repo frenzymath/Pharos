@@ -24,7 +24,8 @@ the body is cut into sections.
 ## Seed it from the checkpoint
 
 Start from the latest checkpoint (the last file by name in `checkpoints/`) —
-its verdict, key theorems, and route board are the seed. Mark whatever you draw from it as
+its verdict and key theorems, with `ROUTES.md` for the routes, are the seed.
+Mark whatever you draw from them as
 **provisional**: a checkpoint is a synthesis for steering proof work, not a
 vetted paper structure, and the outline stage is where it gets scrutinized as
 one. This project's records are the only seed: another project's paper or
@@ -35,8 +36,10 @@ outline, however similar its problem, is neither a source nor a model.
 The key theorems are what the outline is built around: each body section
 exists to prove one of them, or a few tightly connected ones, and every
 other statement in the outline is there because a key theorem needs it. The
-checkpoint's key-theorem section is the first list; check it against the
-facts (`fact_get` the ids it cites) before you build on it.
+checkpoint's key-theorem section is the first list — the results the proof
+stands on; check it against the facts (`fact_get` the ids it cites) before you
+build on it, and find the rest on the routes' *established* lines on
+`ROUTES.md`.
 
 Signs that a statement is a key theorem:
 

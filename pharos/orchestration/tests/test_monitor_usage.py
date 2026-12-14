@@ -68,7 +68,12 @@ def test_monitor_records_history_and_usage_counts_deaths(tmp: Path):
         assert row["workers"][0]["worker"] == "xhigh" and row["workers"][0]["alive"] is False
         assert set(row) >= {"ts", "main_up", "verify", "load1", "io60", "cpu60",
                             "io_read_mbps", "io_write_mbps",
-                            "disk_free_gb", "api_errors"}
+                            "disk_free_gb", "api_errors",
+                            "main_active_at", "main_pid", "main_age_s", "main_rss_gb",
+                            "main_footer", "index"}
+        # no main session in a test project: the probe fields are honest Nones
+        assert row["main_up"] is False and row["main_pid"] is None and row["main_footer"] is None
+        assert row["index"] in {"unconfigured", "down", "stale", "unknown"}
         assert row["api_errors"] == 0                   # fresh project, no logs yet
         # liveness history: alive -> dead is one death; dead -> dead is not
         path = L.project_dir("P") / "monitor.jsonl"
@@ -82,6 +87,18 @@ def test_monitor_records_history_and_usage_counts_deaths(tmp: Path):
         assert m["worker_deaths"] == {"xhigh": 1}
         assert m["load1_max"] is not None               # peaks survive into the summary
         assert "io60_max" in m and "api_errors" in m
+
+
+def test_main_probe_reads_this_process_tree():
+    """The probe's helpers read /proc for a known pid: our own process has an
+    age, a resident size, and is in its own tree."""
+    from pharos.orchestration import services
+    me = os.getpid()
+    assert me in services._proc_tree(me)
+    assert services._rss_gb([me]) is not None and services._rss_gb([me]) > 0
+    assert services._age_s(me) is not None and services._age_s(me) >= 0
+    assert services.main_probe("no-such-project-xyz") == {
+        "pid": None, "age_s": None, "rss_gb": None, "footer": None}
 
 
 def test_start_records_timestamp(tmp: Path, monkeypatch):

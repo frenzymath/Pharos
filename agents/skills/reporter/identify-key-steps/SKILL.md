@@ -15,8 +15,8 @@ proofs to the one step where the argument carries most novelty, hard work and is
 reader of the report is an expert with little time; what they need from you is
 not the list of facts but the location of the work.
 
-Run it once per live route — a route `../ROUTES.md` (the live board; the
-checkpoint's copy may be behind it) marks primary or secondary, and a parked
+Run it once per live route — a route `../ROUTES.md` (the live board) marks
+primary or secondary, and a parked
 route the checkpoint grades; a dead, human-closed, or ungraded parked route
 gets one paragraph from the board, not a block — and once for the project if
 the established key theorems span routes. Its output is the input of `$identify-key-ingredients`.
@@ -28,8 +28,10 @@ Read, for the route under examination:
 - the latest checkpoint (the last file by name in `../checkpoints/`): its
   **Key theorems** section — established, with the `fact_id`s that together
   support each, and expected, per route — and the route's entry on
-  `../ROUTES.md` (mechanism, frontier, history, what killed or parked it);
-- the route's verified facts: start from the `fact_id`s the checkpoint names,
+  `../ROUTES.md` (mechanism, frontier, what it has established, what killed
+  or parked it);
+- the route's verified facts: start from the `fact_id`s the checkpoint names
+  and those on the route's *established* line on the board,
   `fact_get` each, and walk `predecessors` down to the leaves — that walk is
   the route's **support closure**; add what `fact_search` finds under the
   route's own vocabulary that the checkpoint did not name;

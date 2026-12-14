@@ -12,7 +12,7 @@ import time
 
 from pharos import codex
 from pharos.execution import layout as L
-from pharos.execution.scaffold import ensure_reporter_home
+from pharos.execution.scaffold import ensure_reporter_home, project_model
 
 _PROMPT = "Read AGENTS.md and produce the report now."
 
@@ -23,7 +23,7 @@ def run(project: str) -> int:
 
     codex_bin = codex.resolve_bin()
     cmd = codex.exec_cmd(
-        codex_bin, codex.model(), codex.effort(),
+        codex_bin, project_model(project), codex.effort(),
         "-C", str(home),
         "--skip-git-repo-check",
         "--dangerously-bypass-approvals-and-sandbox",

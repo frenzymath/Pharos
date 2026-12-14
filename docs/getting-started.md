@@ -30,7 +30,7 @@ Edit `config/pharos.env` with one of these choices:
 | Azure OpenAI | `CODEX_API_PROVIDER=azure`, `CODEX_API_BASE_URL`, `CODEX_API_VERSION`, `AZURE_OPENAI_API_KEY` | `bash scripts/setup-codex.sh api` |
 | Subscription login | `CODEX_BACKEND=chatgpt` | `bash scripts/setup-codex.sh login` |
 
-The default model is GPT-6 Astra (`gpt-6-astra`). Select a backend that supports the
+The default model is GPT-6.2 Astra (`gpt-6.2-astra`). Select a backend that supports the
 configured model and reasoning tiers: shared defaults use `max`, the project
 main uses `ultra`, and worker tiers default to `xhigh` and `max`. Model overrides
 and saved project settings are explained in [Configuration](configuration.md).

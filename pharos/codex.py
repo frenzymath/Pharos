@@ -16,7 +16,7 @@ from typing import Dict, List, Optional
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 
-DEFAULT_MODEL = "gpt-6-astra"
+DEFAULT_MODEL = "gpt-6.2-astra"
 DEFAULT_EFFORT = "max"
 
 # Per-agent homes share configuration and credentials through symlinks.
@@ -119,8 +119,12 @@ def effort(*override_env_names: str, default: str = DEFAULT_EFFORT) -> str:
     return os.environ.get("PHAROS_CODEX_EFFORT") or default
 
 
-def subprocess_env(codex_bin: str, *, codex_home: "Optional[Path | str]" = None) -> Dict[str, str]:
+def subprocess_env(codex_bin: str, *, codex_home: "Optional[Path | str]" = None,
+                   tmpdir: "Optional[Path | str]" = None) -> Dict[str, str]:
     """Copy the environment, pin the projects root, and select a session store.
+
+    ``TMPDIR`` is ``tmpdir`` when given, else a ``tmp/`` beside ``codex_home``;
+    with neither argument it is left unchanged.
 
     Add the binary's directory to PATH for its Node shebang. A bare command
     name must not add the current directory to PATH.
@@ -128,6 +132,14 @@ def subprocess_env(codex_bin: str, *, codex_home: "Optional[Path | str]" = None)
     env = os.environ.copy()
     if codex_home is not None:
         env["CODEX_HOME"] = str(codex_home)
+    scratch = tmpdir if tmpdir is not None else (
+        Path(codex_home).parent / "tmp" if codex_home is not None else None)
+    if scratch is not None:
+        try:
+            Path(scratch).mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
+        env["TMPDIR"] = str(scratch)
     if not env.get("PHAROS_AGENTS_ROOT"):
         from pharos.execution import layout as _L
         env["PHAROS_AGENTS_ROOT"] = str(_L.agents_root())

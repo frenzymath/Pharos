@@ -26,7 +26,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from pharos._mcp import FastMCP
+from pharos._mcp import FastMCP, tool_errors_as_text
 from pharos.core import FactGraph, GlobalMemory
 from pharos.core.factgraph import parse_frontmatter, section_of, statement_of
 from pharos.integrations import search as _arxiv_search
@@ -383,5 +383,5 @@ def build_app(role: Optional[str] = None) -> FastMCP:
     verifier set (fail-closed)."""
     app = FastMCP("pharos-core")
     for name in tools_for(role if role is not None else _role()):
-        app.tool(name=name)(_TOOLS[name])
+        app.tool(name=name)(tool_errors_as_text(_TOOLS[name]))
     return app

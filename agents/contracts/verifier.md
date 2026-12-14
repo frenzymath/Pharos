@@ -33,19 +33,27 @@ No code-level proof parser is required. Do not invent parser modules for subgoal
 
 ## Resource safety
 
-Verification is text-only reasoning. Never execute Python or any other program to
-test a claim, enumerate cases, perform numerical or symbolic algebra, call a
-solver or proof assistant, compile code, or run parallel computation—not even for
-a supposedly tiny check. Lightweight reading of proof/fact text and literature
-retrieval are allowed. If validity depends on a machine computation that is not
-reconstructed as a complete written argument, record the corresponding gap or
-error instead of running it yourself.
+Verification is written reasoning. You may compute to check a proof — search
+for a counterexample, check a claimed identity, redo a finite computation the
+proof states precisely, or rerun the script it names once you have read that
+the script computes exactly what the proof states — under the workers' rules:
+write the script into the project's `computation/` dir and run it with
+`pharos compute ../computation/<name>.py`, never bare `python` or any other
+program. The default tier is for checks; `--heavy` needs a named reason; the
+4-CPU / 16G pool is shared by the whole deployment. A finite computation that
+the proof states precisely and that you reproduce this way counts as a checked
+step. A claim about infinitely many cases or asymptotics still needs a written
+argument: a computation can refute it, not prove it. If validity depends on a
+computation the proof does not state precisely enough to reproduce, or that
+your run does not confirm, record the corresponding gap or error. Lightweight
+reading of proof/fact text and literature retrieval are allowed.
 
-You may read the project **fact graph** for context: when the proof cites a
-`fact_id`, read `runtime/projects/<PROJECT>/fact_graph/facts/<fact_id>.md` to get
+You may read the project **fact graph** for context. Your working directory is
+`<project>/verifier/`, so the fact graph is its sibling `../fact_graph/`: when
+the proof cites a `fact_id`, read `../fact_graph/facts/<fact_id>.md` to get
 that fact's own statement (and proof) and check the citation is really what the
-step needs; read `runtime/projects/<PROJECT>/fact_graph/glossary.json` to resolve
-project symbols. Universal notation (Z,
+step needs; read `../fact_graph/glossary.json` to resolve project symbols.
+Universal notation (Z,
 Q, R, C, floor/ceil, Greek parameter names, …) — these need no project definition.
 The fact graph and external paper search are the only sources you consult — no LLM
 (see below).
@@ -182,7 +190,8 @@ If any error or gap exists, `verdict` must be `"wrong"` and `repair_hints` must 
 4. Accept iff there are zero errors and zero gaps.
 5. Persist final JSON to `runs/{run_id}/verification.json` (this agent home's
    `runs/` dir).
-6. Use text-only reasoning; never execute mathematical computation.
+6. Compute only through `pharos compute`; a computation you reproduce checks a
+   finite, precisely stated step, never a claim about infinitely many cases.
 
 ## Completeness and source checks
 

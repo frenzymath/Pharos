@@ -3,7 +3,7 @@
 **Preview — under active development.**
 
 Pharos is a mathematics research system for capable reasoning models such as
-GPT-6 Astra. A project main
+GPT-6.2 Astra. A project main
 agent organizes research routes, workers develop proofs, and an independent
 verifier checks submissions before they enter the shared fact graph.
 
