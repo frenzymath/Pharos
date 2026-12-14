@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -169,7 +170,7 @@ def verify_health(project: str) -> Dict:
 def verify_up(project: str) -> Dict:
     """Start this project's verify service: its own port, its own run logs, and
     its own codex session store, all inside the project directory."""
-    from pharos.execution.scaffold import ensure_verifier_home, port_is_free
+    from pharos.execution.scaffold import ensure_verifier_home, port_is_free, project_model
 
     pdir = L.project_dir(project)
     port = verify_port(project)
@@ -189,6 +190,7 @@ def verify_up(project: str) -> Dict:
         "VERIFY_AGENT_HOME": str(L.verifier_dir(project)),        # the codex -C dir
         "CODEX_HOME": str(L.verifier_codex_home(project)),        # its sessions
         "VERIFIER_RESULTS_DIR": str(L.verifier_runs_dir(project)),
+        "PHAROS_CODEX_MODEL": project_model(project),
         "VERIFY_PORT": str(port),
         "VERIFY_HOST": env.get("VERIFY_HOST", "127.0.0.1"),
         "CODEX_TIMEOUT_SECONDS": env.get("CODEX_TIMEOUT_SECONDS", _CODEX_TIMEOUT_SECONDS),
@@ -409,7 +411,8 @@ def main_start(project: str, tag: Optional[str] = None) -> Dict:
             )
         set_main_tag(project, tag)
     session = main_session_name(project)
-    if subprocess.run(["tmux", "has-session", "-t", session],
+    # "=name": the exact session, not a longer name with the same prefix.
+    if subprocess.run(["tmux", "has-session", "-t", f"={session}"],
                       capture_output=True).returncode == 0:
         return {"session": session, "result": "already running",
                 "attach": f"tmux attach -t {session}"}
@@ -420,6 +423,9 @@ def main_start(project: str, tag: Optional[str] = None) -> Dict:
         project_model = codex.model()
     env = os.environ.copy()
     env["CODEX_HOME"] = str(L.main_codex_home(project))
+    scratch = pdir / "tmp"
+    scratch.mkdir(exist_ok=True)
+    env["TMPDIR"] = str(scratch)
     completed = subprocess.run(
         ["tmux", "new-session", "-d", "-s", session, "-c", str(pdir),
          # A long-lived tmux server keeps the environment of the first project
@@ -427,7 +433,9 @@ def main_start(project: str, tag: Optional[str] = None) -> Dict:
          # later projects cannot inherit that project's model or session store.
          "env", f"CODEX_HOME={L.main_codex_home(project)}",
          f"PHAROS_CODEX_MODEL={project_model}",
-         codex.resolve_bin(), "--dangerously-bypass-approvals-and-sandbox",
+         f"TMPDIR={scratch}",
+         # --no-daemon keeps the session in this pane.
+         codex.resolve_bin(), "--no-daemon", "--dangerously-bypass-approvals-and-sandbox",
          _MAIN_PROMPT.format(project=project)],
         env=env, capture_output=True, text=True,
     )
@@ -445,3 +453,87 @@ def main_status(projects: List[str]) -> List[Dict]:
     return [{"project": p, "session": main_session_name(p),
              "running": main_session_name(p) in live,
              "active_at": codex.last_activity(L.main_codex_home(p))} for p in projects]
+
+
+# Goal states shown in the codex TUI footer.
+_FOOTER_RE = re.compile(r"Pursuing goal|Goal paused|Goal stalled")
+_FOOTER_TOKEN = {"Pursuing goal": "pursuing", "Goal paused": "paused", "Goal stalled": "stalled"}
+
+
+def main_pane_pid(session: str) -> Optional[int]:
+    """The pid tmux started the session's pane command with (``env … codex``),
+    or ``None`` when the session is absent."""
+    try:
+        out = subprocess.run(["tmux", "list-panes", "-t", f"={session}:", "-F", "#{pane_pid}"],
+                             capture_output=True, text=True)
+    except OSError:
+        return None
+    first = out.stdout.split()[:1] if out.returncode == 0 else []
+    return int(first[0]) if first and first[0].isdigit() else None
+
+
+def _proc_tree(root: int) -> List[int]:
+    """``root`` and every descendant, via ``/proc/<pid>/task/*/children`` — no
+    scan of the whole process table."""
+    out, todo = [], [root]
+    while todo:
+        pid = todo.pop()
+        out.append(pid)
+        try:
+            for task in Path(f"/proc/{pid}/task").iterdir():
+                todo += [int(c) for c in (task / "children").read_text().split()]
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def _rss_gb(pids: List[int]) -> Optional[float]:
+    """Resident memory of a set of processes, in GB (``VmRSS``)."""
+    total = 0
+    seen = False
+    for pid in pids:
+        try:
+            for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+                if line.startswith("VmRSS:"):
+                    total += int(line.split()[1]) * 1024
+                    seen = True
+                    break
+        except (OSError, ValueError, IndexError):
+            continue
+    return round(total / 2**30, 2) if seen else None
+
+
+def _age_s(pid: int) -> Optional[float]:
+    """Seconds since the process started (``/proc/<pid>/stat`` starttime vs uptime)."""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+        start_ticks = int(stat.rsplit(")", 1)[1].split()[19])      # field 22, after "(comm)"
+        uptime = float(Path("/proc/uptime").read_text().split()[0])
+        return round(uptime - start_ticks / os.sysconf("SC_CLK_TCK"), 1)
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def main_footer(session: str) -> Optional[str]:
+    """The goal state the codex TUI shows in its footer — ``pursuing`` ·
+    ``paused`` · ``stalled`` — or ``None`` when no such line is visible."""
+    try:
+        out = subprocess.run(["tmux", "capture-pane", "-pt", f"={session}:", "-S", "-12"],
+                             capture_output=True, text=True)
+    except OSError:
+        return None
+    if out.returncode != 0:
+        return None
+    hits = _FOOTER_RE.findall(out.stdout)
+    return _FOOTER_TOKEN[hits[-1]] if hits else None
+
+
+def main_probe(project: str) -> Dict:
+    """The main agent's pane pid, its age, the resident memory of its process
+    tree, and the TUI footer state. All ``None`` when the session is absent."""
+    session = main_session_name(project)
+    pid = main_pane_pid(session)
+    if pid is None:
+        return {"pid": None, "age_s": None, "rss_gb": None, "footer": None}
+    return {"pid": pid, "age_s": _age_s(pid), "rss_gb": _rss_gb(_proc_tree(pid)),
+            "footer": main_footer(session)}

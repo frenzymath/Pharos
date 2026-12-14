@@ -7,7 +7,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PHAROS_ROOT="$(cd "$HERE/.." && pwd)"
 RT="$PHAROS_ROOT/runtime"
 NODE_VERSION="${NODE_VERSION:-v22.14.0}"
-CODEX_NPM_VERSION="${PHAROS_CODEX_SOURCE_VERSION:-0.153.4}"
+CODEX_NPM_VERSION="${PHAROS_CODEX_SOURCE_VERSION:-0.169.1}"
 ARCH="$(uname -m)"; case "$ARCH" in x86_64) NARCH=x64;; aarch64|arm64) NARCH=arm64;; *) NARCH=x64;; esac
 mkdir -p "$RT/logs"
 log(){ printf '[bootstrap] %s\n' "$*"; }
@@ -94,8 +94,10 @@ fi
 
 # the computation cgroup slice (collective 4-CPU/16G cap)
 # Without the user slice, computation has per-job limits only.
+SLICE_NAME="$( . "$PHAROS_ROOT/scripts/env.sh" >/dev/null 2>&1 || true
+  echo "${PHAROS_COMPUTE_SLICE:-pharos-compute.slice}" )"
 SLICE_SRC="$PHAROS_ROOT/config/pharos-compute.slice"
-SLICE_DST="$HOME/.config/systemd/user/pharos-compute.slice"
+SLICE_DST="$HOME/.config/systemd/user/$SLICE_NAME"
 if command -v systemctl >/dev/null 2>&1; then
   mkdir -p "$HOME/.config/systemd/user"
   cp "$SLICE_SRC" "$SLICE_DST"

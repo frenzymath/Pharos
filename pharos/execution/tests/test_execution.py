@@ -142,7 +142,7 @@ def test_do_new_scaffolds_project(tmp: Path):
         pdir = L.project_dir("P")
         assert (pdir / "global_memory").is_dir() and (pdir / "fact_graph").is_dir()
         meta = json.loads((pdir / "project.json").read_text())
-        assert meta["workers"] == ["xhigh", "xhigh2", "max"] and meta["model"] == "gpt-6-astra"
+        assert meta["workers"] == ["xhigh", "xhigh2", "max"] and meta["model"] == "gpt-6.2-astra"
 
         for w, eff in [("xhigh", "xhigh"), ("xhigh2", "xhigh"), ("max", "max")]:
             wl = L.WorkerLayout(L.worker_dir("P", w))
@@ -157,7 +157,7 @@ def test_do_new_scaffolds_project(tmp: Path):
             assert 'PHAROS_VERIFY_TIMEOUT = "90000"' in cfg
             assert f'PHAROS_AUTHOR = "{w}"' in cfg and str(pdir) in cfg
             role = wl.role.read_text()
-            assert f"REASONING_EFFORT={eff}" in role and "MODEL=gpt-6-astra" in role
+            assert f"REASONING_EFFORT={eff}" in role and "MODEL=gpt-6.2-astra" in role
             assert "(unassigned" in wl.task.read_text()
             assert json.loads(wl.status.read_text())["state"] == "created"
 
@@ -267,7 +267,7 @@ def test_read_role_defaults_and_overrides(tmp: Path):
     # no .role -> the dedicated worker model, independent of the neutral model
     with _env(PHAROS_WORKER_MODEL=None, PHAROS_CODEX_MODEL=None):
         role = loop._read_role(wl)
-    assert role["MODEL"] == "gpt-6-astra" and role["ROLE"] == "xhigh" and role["PHAROS_AUTHOR"] == "max"
+    assert role["MODEL"] == "gpt-6.2-astra" and role["ROLE"] == "xhigh" and role["PHAROS_AUTHOR"] == "max"
     # the worker-specific setting wins over the neutral model
     with _env(PHAROS_WORKER_MODEL="worker-model", PHAROS_CODEX_MODEL="neutral-model"):
         role = loop._read_role(wl)
@@ -306,6 +306,7 @@ def test_do_new_provisions_project_main_home(tmp: Path):
     assert 'PHAROS_ROLE = "main"' in cfg and str(pdir) in cfg
     assert 'args = ["-m", "pharos.gateway"]' in cfg
     assert (pdir / ".codex-home").is_dir()            # main agent's own sessions
+    assert (pdir / ".ignore").read_text() == ".codex-home/\n"
     vdir = pdir / "verifier"
     assert (vdir / "AGENTS.md").resolve() == L.verifier_md().resolve()
     assert (vdir / ".agents" / "skills").resolve() == L.verify_skills_dir().resolve()

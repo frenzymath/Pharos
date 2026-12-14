@@ -14,7 +14,9 @@ Read-only. The `reader` MCP role gives you `gm_search`, `gm_get`,
 
 - `../PROBLEM.md` — the goal, verbatim;
 - `../ROUTES.md` — the route board, live: every route ever considered, its
-  status, origin, history, frontier, and allocation;
+  status, origin, what it has established, its frontier, and allocation;
+- `../assignments/index.jsonl` — every task as it reached a worker: seq,
+  time, worker, route;
 - `../checkpoints/` — the main agent's archives; the last file by name is the
   latest;
 - `../fact_graph/facts/<fact_id>.md` — a fact: `## statement`, `## proof`,
@@ -47,7 +49,7 @@ that produce the mathematics of a proving-stage report.
 ## Ground everything in what is actually current
 
 The route board comes from `../ROUTES.md` — live, the main agent's one
-strategy record, which every checkpoint copies as it stands; position,
+strategy record, which a checkpoint names and never copies; position,
 progress grade, and parked items come from the latest checkpoint, verbatim
 and with its timestamp: you do not re-derive the project's position, and you
 carry the checkpoint's grade (substantial progress / modest but real progress
@@ -56,6 +58,8 @@ upgraded; the reader chose that section to be blunt. The mathematics is
 different: a checkpoint cannot carry proofs, so the two skills re-read it
 from the facts, and where the facts and the checkpoint's key theorems
 disagree, the report carries the facts' version and names the discrepancy.
+The checkpoint lists only the key theorems the position stands on; the rest
+of what a route delivered is on its *established* line on the board.
 Whatever entered the fact graph after the checkpoint's timestamp goes on the
 Brief's *since the checkpoint* line, never folded into the grade. The
 checkpoint's *proof skeleton* is the planned architecture; the *verified
@@ -103,9 +107,10 @@ present every time — an empty one is written honestly, so the reader can tell
    live routes first.
    For each live route (primary, secondary, or parked and graded): status and
    origin (expert-recommended, with the instruction's date · from the
-   literature, which paper · the main agent's own); rounds and dispatches so
-   far, from the board's history — which workers, what each returned, the
-   cumulative conclusion; the conclusion the route expects to reach — its
+   literature, which paper · the main agent's own); the dispatches so far,
+   from `../assignments/index.jsonl` (the rows with this route: which
+   workers, when), and the cumulative conclusion, from its *established*
+   line on the board; the conclusion the route expects to reach — its
    expected key theorem in the checkpoint, labelled **lead** and marked
    *expected*; what it has established — the `$identify-key-steps` block,
    then the `$identify-key-ingredients` block; and its partial results. For each dead or

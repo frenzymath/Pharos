@@ -44,7 +44,7 @@ def test_model_and_effort_precedence():
         assert codex.model("PHAROS_VERIFY_MODEL") == "neutral"
         assert codex.effort("PHAROS_VERIFY_EFFORT") == "e"
     with env(**_ALL):
-        assert codex.model("PHAROS_VERIFY_MODEL") == codex.DEFAULT_MODEL == "gpt-6-astra"
+        assert codex.model("PHAROS_VERIFY_MODEL") == codex.DEFAULT_MODEL == "gpt-6.2-astra"
         assert codex.effort("PHAROS_VERIFY_EFFORT") == codex.DEFAULT_EFFORT == "max"
     with env(**{**_ALL, "PHAROS_VERIFY_MODEL": "primary", "PHAROS_OTHER_MODEL": "other"}):
         assert codex.model("PHAROS_VERIFY_MODEL", "PHAROS_OTHER_MODEL") == "primary"
@@ -74,6 +74,18 @@ def test_subprocess_env_path_and_codex_home():
         assert codex.subprocess_env("codex", codex_home="/w/.codex-home")["CODEX_HOME"] \
             == "/w/.codex-home"
         assert codex.subprocess_env("codex").get("CODEX_HOME") == os.environ.get("CODEX_HOME")
+
+
+def test_subprocess_env_pins_tmpdir_inside_the_home(tmp: Path):
+    """Scratch never goes to the host-shared /tmp: TMPDIR is <home>/tmp, derived
+    from codex_home or given explicitly; without either it is left alone."""
+    home = tmp / "w"
+    e = codex.subprocess_env("codex", codex_home=home / ".codex-home")
+    assert e["TMPDIR"] == str(home / "tmp") and (home / "tmp").is_dir()
+    e2 = codex.subprocess_env("codex", tmpdir=tmp / "v" / "tmp")
+    assert e2["TMPDIR"] == str(tmp / "v" / "tmp") and (tmp / "v" / "tmp").is_dir()
+    with env(TMPDIR=None):
+        assert "TMPDIR" not in codex.subprocess_env("codex")
 
 
 def test_exec_cmd_shape():

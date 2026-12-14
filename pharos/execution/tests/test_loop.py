@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from pharos.execution import layout as L
-from pharos.execution import loop
+from pharos.execution import loop, tasks
 from pharos.tests.util import env
 
 
@@ -151,6 +151,42 @@ def test_main_sigterm_handler(tmp: Path):
     finally:
         loop._Child.proc = None
     assert _state(wl)["state"] == "terminated"
+
+
+def test_main_installs_the_queued_task_before_a_round(tmp: Path):
+    wl = _mk_worker(tmp)
+    wl.task.write_text("old\n")
+    tasks.queue(wl, "new\n")
+    seen = []
+
+    def _round(w, role, prompt, log_path, ht):
+        seen.append(w.task.read_text())
+        if len(seen) == 1:                      # queued mid-round: waits for the next one
+            tasks.queue(w, "newer\n")
+            assert w.task.read_text() == "new\n"
+        return 0
+    with _rounds(_round, PHAROS_MAX_ROUNDS="2"):
+        assert loop.main(str(wl.dir)) == 0
+    assert seen == ["new\n", "newer\n"] and not wl.next_task.exists()
+    index = wl.project_dir / "assignments" / "index.jsonl"
+    rows = [json.loads(l) for l in index.read_text().splitlines()]
+    assert [(r["seq"], r["worker"]) for r in rows] == [(1, "xhigh"), (2, "xhigh")]
+
+
+def test_failed_install_keeps_the_current_and_the_queued_task(tmp: Path):
+    wl = _mk_worker(tmp)
+    wl.task.write_text("old\n")
+    (wl.project_dir / "assignments").write_text("")   # the ledger cannot be written
+    tasks.queue(wl, "new\n")
+    try:
+        tasks.install_next(wl)
+        raise AssertionError("install should fail")
+    except OSError:
+        pass
+    assert wl.task.read_text() == "old\n" and wl.next_task.read_text() == "new\n"
+    wl.next_task.write_bytes(b"\xff\xfe")             # an unreadable queued task
+    loop._install_next(wl)                            # the loop logs it and carries on
+    assert wl.task.read_text() == "old\n" and wl.next_task.exists()
 
 
 def test_write_status_corrupt_existing_recovers(tmp: Path):

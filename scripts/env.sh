@@ -20,7 +20,7 @@ export PHAROS_AGENTS_ROOT="${PHAROS_AGENTS_ROOT:-$PHAROS_RUNTIME/projects}"
 export CODEX_BACKEND="${CODEX_BACKEND:-api}"            # api (BYO key) | chatgpt (your login)
 export CODEX_API_BASE_URL="${CODEX_API_BASE_URL:-}"
 export OPENAI_API_KEY="${OPENAI_API_KEY:-}"
-export PHAROS_CODEX_MODEL="${PHAROS_CODEX_MODEL:-gpt-6-astra}"   # shared backend default
+export PHAROS_CODEX_MODEL="${PHAROS_CODEX_MODEL:-gpt-6.2-astra}"   # shared backend default
 export PHAROS_CODEX_EFFORT="${PHAROS_CODEX_EFFORT:-max}"
 
 # 4) PATH: the venv's bin (which holds `pharos` and `codex`) + the provisioned node

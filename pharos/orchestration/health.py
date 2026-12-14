@@ -220,8 +220,8 @@ def doctor(probe: bool = False) -> List[Dict]:
     except OSError:
         pass
 
-    from .compute import _systemd_available
-    slice_file = Path.home() / ".config" / "systemd" / "user" / "pharos-compute.slice"
+    from .compute import _systemd_available, slice_name
+    slice_file = Path.home() / ".config" / "systemd" / "user" / slice_name()
     ok = _systemd_available() and slice_file.is_file()
     rows.append(_check(
         "compute caps", ok,

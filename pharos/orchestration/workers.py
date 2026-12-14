@@ -10,10 +10,12 @@ import fcntl
 import json
 import os
 import time
+from datetime import datetime
 from typing import Dict, List, Optional
 
 from pharos import codex
 from pharos.execution import layout as L
+from pharos.execution import tasks
 from pharos.execution.scaffold import atomic_write, spawn_loop
 from .services import is_alive as _alive, kill_group
 
@@ -39,7 +41,9 @@ def _read_status(wl: L.WorkerLayout) -> Dict:
 
 
 def do_assign(target: str, task: str) -> Dict:
-    """Replace a worker's task after checking its assignment and report state."""
+    """Queue a worker's next task; it becomes ``TASK.md`` before the next round,
+    at once when no loop runs, and is recorded under ``<project>/assignments/``
+    when installed."""
     project, worker = L.resolve_target(target)
     if not worker:
         raise SystemExit("assign needs a specific worker: <project>/<worker>")
@@ -48,13 +52,11 @@ def do_assign(target: str, task: str) -> Dict:
         raise SystemExit(f"no such worker: {project}/{worker}")
     if not task.strip():
         raise SystemExit("refusing to assign an empty task")
-    st = _read_status(wl)
-    if st.get("round", 0) and st.get("state") in {"running", "report_missing"}:
-        raise SystemExit("worker must finish its round report before reassignment")
-    if st.get("round", 0) and (not list(wl.worker_reports.glob("*.md")) or not st.get("latest_report")):
-        raise SystemExit("worker report is missing; reassignment is blocked")
-    atomic_write(wl.task, task if task.endswith("\n") else task + "\n")
-    return {"worker": f"{project}/{worker}", "task_file": str(wl.task)}
+    text = task if task.endswith("\n") else task + "\n"
+    replaced = tasks.queue(wl, text)
+    row = None if _alive(_read_pid(wl)) else tasks.install_next(wl)
+    return {"worker": f"{project}/{worker}", "task_file": str(wl.task),
+            "seq": row["seq"] if row else None, "replaced_queued": replaced}
 
 
 def _start_one(wl: L.WorkerLayout) -> str:
@@ -71,6 +73,9 @@ def _start_one(wl: L.WorkerLayout) -> str:
         if _alive(_read_pid(wl)):
             return "already-running"
         wl.stop.unlink(missing_ok=True)  # clear a stale stop flag
+        # Until the new loop writes its own state, it shows as starting.
+        atomic_write(wl.status, json.dumps({**_read_status(wl), "state": "starting"},
+                                           ensure_ascii=False, indent=2))
         pid = spawn_loop(wl.dir)
         atomic_write(wl.pid, str(pid))
         return "started"
@@ -117,8 +122,9 @@ def worker_status(wl: L.WorkerLayout) -> Dict:
     if alive:
         # Distinguish long rounds from sessions that have stopped writing activity.
         rs = st.get("round_started_at")
-        hard = int(os.environ.get("PHAROS_ROUND_HARD_TIMEOUT", "14400"))
-        if state == "running" and isinstance(rs, (int, float)) and (now - rs) > hard * 1.5:
+        hard = st.get("hard_timeout", int(os.environ.get("PHAROS_ROUND_HARD_TIMEOUT", "14400")))
+        if (state == "running" and isinstance(rs, (int, float)) and hard
+                and (now - rs) > hard * 1.5):
             label = "stuck?"
         elif state == "running" and silent is not None and silent > SILENT_S:
             label = "silent?"
@@ -126,6 +132,8 @@ def worker_status(wl: L.WorkerLayout) -> Dict:
             label = f"failing x{st['consec_fail']}"
         else:
             label = "working"
+    elif wl.stop.exists():
+        label = "stopped"
     else:
         label = state if state in ("stopped", "deadline", "max_rounds", "error",
                                    "terminated", "created") else "dead"
@@ -137,11 +145,30 @@ def worker_status(wl: L.WorkerLayout) -> Dict:
     }
 
 
+def task_status(wl: L.WorkerLayout, row: Optional[Dict]) -> Dict:
+    """The worker's current task, from its ledger line: route, ``#seq``, how
+    long it has been the worker's task, how old the latest report is, and
+    whether a next task is queued."""
+    now = time.time()
+    try:
+        since = datetime.fromisoformat(row["timestamp_utc"]).timestamp() if row else None
+    except (KeyError, TypeError, ValueError):
+        since = None
+    report = tasks.latest_report(wl)
+    return {"route": row.get("route") if row else None,
+            "task_seq": row.get("seq") if row else None,
+            "task_age_s": round(now - since) if since else None,
+            "report_age_s": round(now - report.stat().st_mtime) if report else None,
+            "queued": wl.next_task.exists()}
+
+
 def do_status(target: str) -> List[Dict]:
     dirs = L.target_worker_dirs(target)
     if not dirs:
         raise SystemExit(f"no workers for target {target!r}")
-    return [worker_status(L.WorkerLayout(d)) for d in dirs]
+    current = tasks.current(L.project_dir(L.resolve_target(target)[0]))
+    return [{**worker_status(wl), **task_status(wl, current.get(wl.name))}
+            for wl in map(L.WorkerLayout, dirs)]
 
 
 def do_list() -> List[Dict]:

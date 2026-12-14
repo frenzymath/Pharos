@@ -15,6 +15,7 @@ From the repository root, name the project explicitly:
 | `pharos monitor up <project>` | Start process and resource sampling |
 | `pharos main start <project> --tag <tag>` | Start the main session in tmux `pharos-v3-<tag>` |
 | `pharos start <project>` | Resume workers from their assignments and saved memory |
+| `scripts/keep-projects.sh <project>...` | Keep the named projects running, in tmux `pharos-keep` |
 
 Use `status` in place of `up` to inspect the services, `pharos main status` for
 main sessions, and `pharos status <project>` for workers. The main agent writes
@@ -40,11 +41,13 @@ pharos stop <project> --force         # stop worker process groups immediately
 ```
 
 Services have `down` commands, and active paper sections have
-`pharos paper --project <project> stop <section>`. Ending the main tmux session
-also prevents `keep-mains.sh` from resuming that session.
+`pharos paper --project <project> stop <section>`. Restart the `pharos-keep`
+patrol without that project first; otherwise it restarts the main session,
+services, and workers.
 
 After a host restart, load the environment, run `pharos doctor`, and restart
-the services and main session for each project you intend to resume.
+the services and main session for each project you intend to resume, then the
+patrol over those projects.
 `pharos start <project>` resumes workers from saved assignments and memory.
 Preserve project folders and deployment logs when retiring a run.
 
@@ -60,6 +63,9 @@ Preserve project folders and deployment logs when retiring a run.
 With API authentication, `doctor` and `check-codex` make live backend requests.
 To change a verify port, stop that service first and use
 `pharos verify port <project> <port>`.
-The optional `scripts/keep-mains.sh` requires `jq` and tmux; it detects the
-`Goal stalled` footer and sends `/goal resume` to existing main sessions.
+`scripts/keep-projects.sh` requires `jq` and tmux. Every two minutes it starts a
+missing main session, sends `/goal resume` when the footer shows `Goal stalled`,
+brings up a stopped verify service, index service, or monitor, and restarts dead
+or stuck worker loops; it also runs `pharos evaluate` every four hours and
+`pharos new-directions` once a day. Its log is `runtime/logs/keep-projects.log`.
 There is no bundled web dashboard.

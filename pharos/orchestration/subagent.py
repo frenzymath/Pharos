@@ -4,7 +4,8 @@
     pharos sub <project>/subN "PROMPT…"     # reuse an existing helper's home
 
 Each helper has a ``.codex-home`` with shared configuration links. Run one
-``codex exec`` in the foreground and log output to ``logs/<timestamp>.log``.
+``codex exec`` in the foreground, the prompt preceded by a
+``Project root: <dir>`` line, and log output to ``logs/<timestamp>.log``.
 """
 
 from __future__ import annotations
@@ -15,7 +16,8 @@ import time
 
 from pharos import codex
 
-from ..execution.scaffold import ensure_subagent
+from ..execution import layout as L
+from ..execution.scaffold import ensure_subagent, project_model
 
 
 def run(target: str, prompt: str) -> int:
@@ -29,10 +31,11 @@ def run(target: str, prompt: str) -> int:
     log_path = sdir / "logs" / f"{time.strftime('%Y%m%dT%H%M%S')}.log"
     print(f"[pharos sub] home: {sdir}")
     print(f"[pharos sub] log:  {log_path}")
+    prompt = f"Project root: {L.project_dir(project)}\n\n{prompt}"
 
     codex_bin = codex.resolve_bin()
     cmd = codex.exec_cmd(
-        codex_bin, codex.model(), codex.effort(),
+        codex_bin, project_model(project), codex.effort(),
         "-C", str(sdir),
         # Subagent homes are outside Git repositories.
         "--skip-git-repo-check",

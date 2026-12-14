@@ -9,12 +9,14 @@ invoked and no API is spent. All processes are force-cleaned in ``finally``.
 
 from __future__ import annotations
 
+import json
 import os
 import time
 from contextlib import contextmanager
 from pathlib import Path
 
 from pharos.execution import layout as L
+from pharos.execution import tasks
 from pharos.orchestration import cli, workers
 from pharos.tests.util import env as _env
 
@@ -55,6 +57,19 @@ def _wait_until(pred, timeout=15.0, interval=0.05) -> bool:
 
 def _st(project: str, worker: str) -> dict:
     return cli.worker_status(L.WorkerLayout(L.worker_dir(project, worker)))
+
+
+def test_verify_up_runs_the_verifier_on_the_project_model(tmp: Path, monkeypatch):
+    """The verify service gets the project's model, not the shell's."""
+    from pharos.orchestration import services
+    seen = {}
+    monkeypatch.setattr(services, "_spawn",
+                        lambda name, cmd, env, **kw: seen.update(env) or {"service": name})
+    with _project_env(tmp, PHAROS_RUNTIME=str(tmp / "runtime"),
+                      PHAROS_CODEX_MODEL="shell-model"):
+        cli.do_new("P", roles="xhigh:1", port=None, model="project-model")
+        services.verify_up("P")
+    assert seen["PHAROS_CODEX_MODEL"] == "project-model"
 
 
 def test_verify_up_refuses_a_held_port_and_port_verb_moves_it(tmp: Path):
@@ -115,6 +130,15 @@ def test_assign_replace_and_rejects(tmp: Path):
             "explore direction 3: the symplectic-rank route\n"
         cli.do_assign("P/xhigh", "switch to direction 5")   # replace, not append
         assert L.WorkerLayout(L.worker_dir("P", "xhigh")).task.read_text() == "switch to direction 5\n"
+        # every assignment is recorded: an index line + the text as assigned
+        adir = L.assignments_dir("P")
+        rows = [json.loads(l) for l in (adir / "index.jsonl").read_text().splitlines()]
+        assert [r["seq"] for r in rows] == [1, 2] and rows[1]["worker"] == "xhigh"
+        assert rows[1]["route"] is None
+        assert (adir / rows[1]["file"]).read_text() == "switch to direction 5\n"
+        r = cli.do_assign("P/xhigh", "---\nroute: R3   # the code on ROUTES.md\n---\n# xhigh\n")
+        assert r["seq"] == 3
+        assert json.loads((adir / "index.jsonl").read_text().splitlines()[-1])["route"] == "R3"
         for bad in ["P", "P/nope"]:
             try:
                 cli.do_assign(bad, "x")
@@ -129,6 +153,72 @@ def test_assign_replace_and_rejects(tmp: Path):
         # status before any start: not alive, created
         s = _st("P", "xhigh")
         assert s["alive"] is False and s["state"] == "created" and s["label"] == "created"
+
+
+def test_assign_queues_behind_a_running_loop(tmp: Path):
+    # a live loop finishes its round on the task it started: the new task waits
+    # (a later one replaces it) and becomes TASK.md when the loop installs it
+    with _project_env(tmp):
+        cli.do_new("P", roles="xhigh:1")
+        wl = L.WorkerLayout(L.worker_dir("P", "xhigh"))
+        cli.do_assign("P/xhigh", "first task")
+        wl.pid.write_text(str(os.getpid()))                  # a live loop
+        r = cli.do_assign("P/xhigh", "second task")
+        assert r["seq"] is None and not r["replaced_queued"]
+        assert cli.do_assign("P/xhigh", "third task")["replaced_queued"]
+        assert wl.task.read_text() == "first task\n"
+        report = wl.worker_reports / "20261029T000000Z.md"
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text("route worth continuing: no\n")
+        row = tasks.install_next(wl)
+        assert row["seq"] == 2 and wl.task.read_text() == "third task\n"
+        assert row["latest_report"] == "worker_report/xhigh/20261029T000000Z.md"
+        assert tasks.install_next(wl) is None
+        rows = [json.loads(l) for l in (L.assignments_dir("P") / "index.jsonl").read_text().splitlines()]
+        assert [r["seq"] for r in rows] == [1, 2] and rows[0]["latest_report"] is None
+
+
+def test_status_shows_the_current_task(tmp: Path):
+    with _project_env(tmp):
+        cli.do_new("P", roles="xhigh:2")
+        cli.do_assign("P/xhigh", "---\nroute: R3\n---\n# xhigh\n")
+        wl = L.WorkerLayout(L.worker_dir("P", "xhigh"))
+        wl.pid.write_text(str(os.getpid()))                  # a live loop
+        cli.do_assign("P/xhigh", "next\n")
+        rows = {r["worker"]: r for r in cli.do_status("P")}
+        x, x2 = rows["xhigh"], rows["xhigh2"]
+        assert (x["route"], x["task_seq"], x["queued"]) == ("R3", 1, True)
+        assert x["task_age_s"] is not None and x["report_age_s"] is None
+        assert (x2["route"], x2["task_seq"], x2["task_age_s"], x2["queued"]) == (None, None, None, False)
+        table = cli._fmt_status(list(rows.values()))
+        assert "R3" in table and "#1" in table and "queued" in table
+        wl.pid.unlink()
+
+
+def test_labels_the_patrol_acts_on(tmp: Path):
+    # "stuck?" uses the loop's own hard timeout (0 = none), and a loop that died
+    # with a stop pending is "stopped", not "dead": the patrol restarts neither
+    with _project_env(tmp):
+        cli.do_new("P", roles="xhigh:1")
+        wl = L.WorkerLayout(L.worker_dir("P", "xhigh"))
+        wl.pid.write_text(str(os.getpid()))                  # a live loop
+        long_ago = time.time() - 10 * 86400
+        for hard, label in ((0, "working"), (3600, "stuck?")):
+            wl.status.write_text(json.dumps({"state": "running", "round": 3,
+                                             "round_started_at": long_ago, "hard_timeout": hard}))
+            assert _st("P", "xhigh")["label"] == label
+        wl.pid.unlink()                                      # the loop died mid-round
+        assert _st("P", "xhigh")["label"] == "dead"
+        wl.stop.touch()
+        assert _st("P", "xhigh")["label"] == "stopped"
+        # a restarted loop that dies before its first status write is dead again
+        wl.status.write_text(json.dumps({"state": "terminated", "round": 3}))
+        orig, workers.spawn_loop = workers.spawn_loop, lambda d: 2 ** 22 + 1   # no such pid
+        try:
+            assert workers._start_one(wl) == "started"
+        finally:
+            workers.spawn_loop = orig
+        assert _st("P", "xhigh")["label"] == "dead"
 
 
 def test_list(tmp: Path):

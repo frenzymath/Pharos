@@ -1,9 +1,10 @@
 """Run project computation with per-job limits and a shared systemd slice.
 
-The ``pharos-compute.slice`` configuration caps the deployment at 4 CPUs and
-16G memory. ``--heavy`` raises per-job limits to the slice limits. Without a
-systemd user session, the fallback applies a memory rlimit and low CPU
-priority; it cannot enforce the collective cap.
+The deployment's slice (``PHAROS_COMPUTE_SLICE``, default
+``pharos-compute.slice``) caps the deployment at 4 CPUs and 16G memory.
+``--heavy`` raises per-job limits to the slice limits. Without a systemd user
+session, the fallback applies a memory rlimit and low CPU priority; it cannot
+enforce the collective cap.
 
 Scripts run from ``<project>/computation/``. Launch is refused when that
 directory exceeds ``PHAROS_COMPUTE_DIR_CAP_GB`` (default 20 GiB).
@@ -18,7 +19,10 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-_SLICE = "pharos-compute.slice"
+
+def slice_name() -> str:
+    """This deployment's compute slice unit."""
+    return os.environ.get("PHAROS_COMPUTE_SLICE") or "pharos-compute.slice"
 
 
 def _tier(heavy: bool) -> dict:
@@ -101,7 +105,7 @@ def run(script: str, args: Optional[List[str]] = None, heavy: bool = False) -> i
 
     if _systemd_available():
         cmd = ["systemd-run", "--user", "--scope", "--quiet", "--collect",
-               f"--slice={_SLICE}",
+               f"--slice={slice_name()}",
                "-p", f"MemoryMax={tier['mem']}", "-p", "MemorySwapMax=0",
                "-p", f"CPUQuota={tier['cpu']}", "-p", "TasksMax=128",
                "--", *payload]
