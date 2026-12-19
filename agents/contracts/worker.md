@@ -187,7 +187,11 @@ After invoking a skill:
 Verify every result you intend to build on. Submit it with `fact_submit` — it
 calls the verifier, writes the fact **iff accepted**, and
 **always records the verdict to global memory** (kind `verification`), so an
-outcome is never lost. The verifier is the sole authority on correctness; no
+outcome is never lost — even when your session ends before the verdict comes
+back. If a submission was still being verified when your last round ended,
+find its `verification` record with `gm_search` before submitting the same
+proof again: an accepted proof is already a fact, and a rejected one carries
+its repair hints. The verifier is the sole authority on correctness; no
 peer/LLM opinion substitutes for it. Two edge cases to handle from the return
 value: `verdict="error"` means the verify service was unavailable — just retry;
 an accepted submission with `write_error` (e.g. a predecessor was revoked) means

@@ -2,7 +2,8 @@
 """MCP tools for project stores, proof verification, and literature search.
 
 ``roles.py`` controls which tools each role may access. ``fact_submit`` writes
-facts only after a correct verifier verdict and records verdicts in global memory.
+facts only after a correct verifier verdict and records verdicts in global memory,
+from a detached process so that a verdict outlives its caller (``detached.py``).
 
 Configuration is read from the environment at call time:
   PHAROS_PROJECT_DIR   the project dir a worker is pinned to (fallback for main)
@@ -13,6 +14,7 @@ Configuration is read from the environment at call time:
                       (unset falls back to the read-only verifier set)
   PHAROS_VERIFY_URL    verify-service endpoint for fact_submit
   PHAROS_PROBLEM_ID    problem id stamped on written facts (default: project name)
+  PHAROS_SUBMIT_DETACHED  0 = verify and record in the calling process (tests)
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from pharos.core import FactGraph, GlobalMemory
 from pharos.core.factgraph import parse_frontmatter, section_of, statement_of
 from pharos.integrations import search as _arxiv_search
 
+from . import detached as _detached
 from .roles import tools_for
 
 _PROJECT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -223,7 +226,28 @@ def fact_submit(
     "arxiv": "2603.03817", "year": 2026, "cited_for": "Theorem 1.2"}`` (ground it
     with ``search_arxiv_theorems``). This is captured on the fact so the
     literature the proof leans on stays traceable; it is mutable metadata and
-    does not affect the ``fact_id``."""
+    does not affect the ``fact_id``.
+
+    The outcome is recorded even if your session ends before the verdict comes
+    back: the fact if accepted, and the global-memory record either way. Look
+    for that record (``gm_search`` with ``kinds=["verification"]``) before you
+    submit the same proof again."""
+    return _detached.submit("fact_submit", {
+        "statement": statement, "proof": proof, "predecessors": predecessors,
+        "glossary_introduces": glossary_introduces, "intuition": intuition,
+        "source_id": source_id, "external_refs": external_refs})
+
+
+def _fact_submit(
+    statement: str,
+    proof: str,
+    predecessors: Optional[List[str]],
+    glossary_introduces: Optional[Dict[str, str]],
+    intuition: str,
+    source_id: Optional[str],
+    external_refs: Optional[List[Dict[str, Any]]],
+) -> Dict[str, Any]:
+    """``fact_submit``'s work, run by ``pharos.gateway.detached``."""
     fg = _fg()
     gm = _gm()
     problem_id = os.environ.get("PHAROS_PROBLEM_ID", Path(_project()).name)
