@@ -1,8 +1,9 @@
 # CLI and tools
 
-Use `pharos --help` or `pharos <command> --help` for arguments. Outside project
-folders, name the project explicitly; its root makes the project implicit.
-Worker and helper directories permit only `compute`, `usage`, and `render`.
+Use `pharos --help` or `pharos <command> --help` for arguments. The working
+directory determines which commands are available. A project root selects
+that project. Worker and helper directories permit only `compute`, `usage`,
+and `render`.
 The parser and scope rules are in [cli.py](../pharos/orchestration/cli.py) and
 [scope.py](../pharos/orchestration/scope.py).
 
@@ -10,7 +11,7 @@ The parser and scope rules are in [cli.py](../pharos/orchestration/cli.py) and
 
 | Commands | Purpose |
 | --- | --- |
-| `new`, `list` | Create projects and inspect the deployment |
+| `new`, `list` | Create projects and inspect models and live worker counts by project |
 | `main start`, `main status` | Manage resident main sessions from outside project folders |
 | `assign`, `start`, `status`, `stop` | Set worker tasks and control their loops |
 | `verify`, `index`, `monitor` | Start, stop, and inspect project services |
@@ -23,6 +24,11 @@ The parser and scope rules are in [cli.py](../pharos/orchestration/cli.py) and
 | `usage` | Read recorded token and runtime statistics |
 | `doctor`, `check-codex` | Check deployment health and backend access |
 | `mcp-call` | Make one MCP call in a fresh session |
+
+Outside project folders, `pharos verify status`, `pharos index status`, and
+`pharos monitor status` each show that service for all projects. Append a
+project name to inspect just one, as in `pharos verify status demo`.
+The `up` and `down` actions require a project name outside project folders.
 
 For example, assignment uses `pharos assign <project>/<worker> --file <task.md>`
 from the repository root. Paper commands use

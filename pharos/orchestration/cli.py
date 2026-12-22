@@ -66,17 +66,32 @@ def _task_from_args(args) -> str:
     raise SystemExit("assign needs one of --task, --file, or --stdin")
 
 
+def _service_actions(parser: argparse.ArgumentParser, *, up: str, down: str, status: str):
+    """Give verify, index and monitor the same project selection help."""
+    actions = parser.add_subparsers(dest="action", required=True)
+    for action, summary in (("up", up), ("down", down), ("status", status)):
+        if action == "status":
+            project_help = ("defaults to all projects outside project folders "
+                            "and to the current project at its root")
+        else:
+            project_help = "required outside project folders, optional at the project's root"
+        command = actions.add_parser(action, help=summary)
+        command.add_argument("project", nargs="?", help=project_help)
+    return actions
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="pharos",
-        description="Run Pharos. What you may do here depends on the directory you "
-                    "are in: the repo root is the ops agent's (every verb, any "
-                    "project named explicitly); a project directory is that "
-                    "project's main agent's (its own verbs, project implicit).",
+        description="Outside project folders, 'verify status', 'index status' and "
+                    "'monitor status' default to all projects. Name a project to "
+                    "start or stop a service. At a project root, service commands "
+                    "default to that project. Worker and helper directories allow "
+                    "only compute, usage and render.",
     )
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    li = sub.add_parser("list", help="all projects + live worker counts")
+    li = sub.add_parser("list", help="all projects + models + live worker counts")
     li.add_argument("--json", action="store_true")
 
     n = sub.add_parser("new", help="scaffold a project (workers, main-agent session, verify port)")
@@ -134,30 +149,23 @@ def build_parser() -> argparse.ArgumentParser:
                                                "(agents/contracts/new_directions.md) -> subagents/")
     nd.add_argument("project", nargs="?")
 
-    v = sub.add_parser("verify", help="this project's verify service")
-    v_sub = v.add_subparsers(dest="action", required=True)
-    for action, helptext in (("up", "start it"), ("down", "stop it"),
-                             ("status", "is it up, and is it ours?")):
-        vp = v_sub.add_parser(action, help=helptext)
-        vp.add_argument("project", nargs="?")
+    service_scope = ("Outside project folders, 'status' defaults to all projects. "
+                     "Both 'up' and 'down' require a project name there. At a project "
+                     "root, these three actions default to that project.")
+    v = sub.add_parser("verify", help="proof verification service", description=service_scope)
+    v_sub = _service_actions(v, up="start it", down="stop it", status="is it up, and is it ours?")
     vport = v_sub.add_parser("port", help="move the project to another verify port "
                                           "(service down first): [<project>] <port>")
     vport.add_argument("args", nargs="+", metavar="[<project>] <port>")
 
-    ix = sub.add_parser("index", help="the project's index service: one copy of the search caches "
-                                      "instead of one per codex session")
-    ix_sub = ix.add_subparsers(dest="action", required=True)
-    for action, helptext in (("up", "start it (allocates index_port on first use)"), ("down", "stop it"),
-                             ("status", "is it up, and is it ours?")):
-        ip = ix_sub.add_parser(action, help=helptext)
-        ip.add_argument("project", nargs="?")
+    ix = sub.add_parser("index", help="shared search caches for a project's Codex sessions",
+                        description=service_scope)
+    _service_actions(ix, up="start it (allocates index_port on first use)", down="stop it",
+                     status="is it up, and is it ours?")
 
-    mo = sub.add_parser("monitor", help="the project's liveness/load sampler (monitor.jsonl)")
-    mo_sub = mo.add_subparsers(dest="action", required=True)
-    for action, helptext in (("up", "start sampling"), ("down", "stop it"),
-                             ("status", "is it sampling?")):
-        mp = mo_sub.add_parser(action, help=helptext)
-        mp.add_argument("project", nargs="?")
+    mo = sub.add_parser("monitor", help="liveness/load sampler (monitor.jsonl)",
+                        description=service_scope)
+    _service_actions(mo, up="start sampling", down="stop it", status="is it sampling?")
 
     us = sub.add_parser("usage", help="tokens/cost, elapsed time, liveness history")
     us.add_argument("project", nargs="?")
