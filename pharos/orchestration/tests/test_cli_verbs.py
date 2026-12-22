@@ -10,6 +10,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from pharos.execution import layout as L
 from pharos.orchestration import cli, scope, services, workers
 from pharos.tests.util import env, expect_exit
@@ -272,3 +274,58 @@ def test_scope_pins_own_project_refuses_siblings():
         expect_exit(scope.pin, "Other/xhigh", scope.MAIN, "P", verb="stop"))
     assert "needs a target" in str(
         expect_exit(scope.pin, None, scope.OPS, None, verb="status"))
+
+
+@pytest.fixture
+def service_project(tmp_path, monkeypatch):
+    """Two discoverable projects, without allocating ports or starting services."""
+    root = tmp_path / "projects"
+    monkeypatch.setenv("PHAROS_AGENTS_ROOT", str(root))
+    monkeypatch.chdir(tmp_path)
+    for name in ("P", "Q"):
+        (root / name / "workers" / "xhigh").mkdir(parents=True)
+        (root / name / "project.json").write_text("{}")
+    (root / "P" / "subagents" / "sub1").mkdir(parents=True)
+    return root / "P"
+
+
+@pytest.mark.parametrize("kind", ["verify", "index", "monitor"])
+def test_service_status_scope(kind, service_project, monkeypatch):
+    def rows(projects):
+        return [{"project": p, "state": "down"} for p in projects]
+
+    with patch.object(services, f"{kind}_status", side_effect=rows) as status:
+        rc, out = _run_main([kind, "status"])
+        assert rc == 0 and f"{kind}-P" in out and f"{kind}-Q" in out
+        status.assert_called_once_with(["P", "Q"])
+
+        _run_main([kind, "status", "Q"])
+        status.assert_called_with(["Q"])
+
+        monkeypatch.chdir(service_project)
+        rc, out = _run_main([kind, "status"])
+        assert rc == 0 and f"{kind}-P" in out and f"{kind}-Q" not in out
+        status.assert_called_with(["P"])
+
+        status.reset_mock()
+        for home in ("workers/xhigh", "subagents/sub1"):
+            monkeypatch.chdir(service_project / home)
+            for args in ([kind, "status"], [kind, "status", "P"]):
+                assert "not available here" in str(expect_exit(cli.main, args))
+        status.assert_not_called()
+
+
+@pytest.mark.parametrize("kind", ["verify", "index", "monitor"])
+@pytest.mark.parametrize("action", ["up", "down"])
+def test_service_control_scope(kind, action, service_project, monkeypatch):
+    result = {"service": kind, "result": "ok"}
+    with patch.object(services, f"{kind}_{action}", return_value=result) as run:
+        assert "needs a target" in str(expect_exit(cli.main, [kind, action]))
+        for home in ("workers/xhigh", "subagents/sub1"):
+            monkeypatch.chdir(service_project / home)
+            assert "not available here" in str(expect_exit(cli.main, [kind, action]))
+        run.assert_not_called()
+
+        monkeypatch.chdir(service_project)
+        _run_main([kind, action])
+        run.assert_called_once_with("P")

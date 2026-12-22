@@ -6,7 +6,7 @@ covers research interaction, and [CLI and tools](cli-and-tools.md) lists command
 
 ## Services and activity
 
-From the repository root, name the project explicitly:
+From the repository root, name the project to start its services and workers.
 
 | Command | Purpose |
 | --- | --- |
@@ -17,9 +17,22 @@ From the repository root, name the project explicitly:
 | `pharos start <project>` | Resume workers from their assignments and saved memory |
 | `scripts/keep-projects.sh <project>...` | Keep the named projects running, in tmux `pharos-keep` |
 
-Use `status` in place of `up` to inspect the services, `pharos main status` for
-main sessions, and `pharos status <project>` for workers. The main agent writes
-assignments before starting workers. Attach to its tmux session for instructions.
+Use `pharos list` for project names, models, and live worker counts. To check a service
+from the repository root, choose one project or omit the name for all projects.
+
+| Service | All projects | One project |
+| --- | --- | --- |
+| Verification | `pharos verify status` | `pharos verify status <project>` |
+| Search index | `pharos index status` | `pharos index status <project>` |
+| Monitor | `pharos monitor status` | `pharos monitor status <project>` |
+
+Outside project folders, `up` and `down` always require a project name.
+At a project root, `status`, `up`, and `down` default to that project alone.
+Worker and helper directories reject these service commands.
+
+From the repository root, use `pharos main status` for main sessions and
+`pharos status <project>` for workers. The main agent writes assignments
+before starting workers. Attach to its tmux session for instructions.
 `pharos chat <project>` is for discussion; its messages do not automatically
 become research instructions and decisions must be given to the main session.
 
