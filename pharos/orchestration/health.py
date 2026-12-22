@@ -20,13 +20,14 @@ from typing import Dict, List, Optional
 from pharos import codex
 from pharos.execution import layout as L
 
-# A backend problem in a round log or verify log: only the lines Codex itself
-# prints at the start of a line, for a failed turn ("ERROR: Selected model is at
-# capacity. ...", "ERROR: stream disconnected before completion: ...") and for a
-# retried stream ("Reconnecting... 2/5 ...", "stream error: ..."). The agents'
-# own text and command output that merely mention such words ("timed out",
-# "quota", "unauthorized") do not count.
-_API_FAILURE = re.compile(r"^(?:ERROR: |Reconnecting\.\.\.|stream error)", re.MULTILINE)
+# Look for Codex diagnostic prefixes for failed turns, retries and transport
+# fallback. Anchoring avoids matching incidental mentions of "quota" or "timed
+# out", though command output starting with the same prefix can still match.
+_API_FAILURE = re.compile(
+    r"^(?:ERROR: |Reconnecting\.\.\.|stream error"
+    r"|warning: Falling back from WebSockets to HTTPS transport\.)",
+    re.MULTILINE,
+)
 
 
 def _runtime() -> Path:
