@@ -126,3 +126,39 @@ def test_azure_ping_requires_its_api_version(monkeypatch):
     monkeypatch.delenv("CODEX_API_VERSION", raising=False)
     result = health._ping()
     assert not result["ok"] and "CODEX_API_VERSION" in result["err"]
+
+
+@pytest.mark.parametrize("diagnostic", [
+    "ERROR: Selected model is at capacity. Please try a different model.",
+    "ERROR: unexpected status 429 Too Many Requests",
+    "ERROR: Reconnecting... 1/5",
+    "Reconnecting... 1/5 (stream disconnected before completion: eof)",
+    "stream error: error sending request",
+    "warning: Falling back from WebSockets to HTTPS transport. "
+    "stream disconnected before completion: Request blocked.",
+])
+def test_api_failures_recognize_codex_diagnostics(tmp: Path, diagnostic: str):
+    run = tmp / "proj" / "verifier" / "runs" / "run1"
+    run.mkdir(parents=True)
+    (run / "log.md").write_text(f"codex\n{diagnostic}\n")
+    with _env(PHAROS_AGENTS_ROOT=str(tmp)):
+        assert health._recent_api_failures(project="proj") == 1
+
+
+def test_api_failures_ignore_prose_and_count_each_log_once(tmp: Path):
+    logs = tmp / "proj" / "workers" / "w" / "logs"
+    logs.mkdir(parents=True)
+    prose = ("codex\nThe earlier round timed out; check the quota and rate limit.\n"
+             "exec\n/bin/zsh -lc 'curl x'\ncurl: (28) Connection timed out after 30004 ms\n"
+             "unauthorized helper computations were quarantined\n"
+             "The previous log said ERROR: unexpected status 429\n"
+             "warning: ignoring unrecognized configuration setting\n")
+    (logs / "round_1.log").write_text(prose)
+    with _env(PHAROS_AGENTS_ROOT=str(tmp)):
+        assert health._recent_api_failures(project="proj") == 0
+        (logs / "round_2.log").write_text(
+            prose + "ERROR: Reconnecting... 1/5\nERROR: Reconnecting... 2/5\n")
+        assert health._recent_api_failures(project="proj") == 1
+        (logs / "round_3.log").write_text(
+            prose + "ERROR: stream disconnected before completion: Request blocked.\n")
+        assert health._recent_api_failures(project="proj") == 2

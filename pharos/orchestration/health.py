@@ -20,12 +20,13 @@ from typing import Dict, List, Optional
 from pharos import codex
 from pharos.execution import layout as L
 
-# Signatures of a backend problem in a round log / verify log.
+# Look for Codex diagnostic prefixes for failed turns, retries and transport
+# fallback. Anchoring avoids matching incidental mentions of "quota" or "timed
+# out", though command output starting with the same prefix can still match.
 _API_FAILURE = re.compile(
-    r"error sending request|stream disconnected|unexpected status|status 429"
-    r"|status 5\d\d|rate limit|too many requests|unauthorized|quota"
-    r"|timed out|request failed",
-    re.IGNORECASE,
+    r"^(?:ERROR: |Reconnecting\.\.\.|stream error"
+    r"|warning: Falling back from WebSockets to HTTPS transport\.)",
+    re.MULTILINE,
 )
 
 
