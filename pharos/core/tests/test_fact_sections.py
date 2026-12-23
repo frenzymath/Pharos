@@ -19,6 +19,14 @@ from pharos.core.schema import Fact
     ("S", "P\n## Statement\nL\n## Proof\nQ", ""),
     ("S", "P\n## Statement\nL\n## Proof\nQ", "I"),
     ("S", "P\n## Intuition\nQ\n## Proof\nR", "I"),
+    # A proof that contains an intuition section, with no separate intuition field.
+    ("S", "P\n## Intuition\nQ", ""),
+    # The last lowercase intuition heading is the actual intuition field.
+    ("S", "P\n## intuition\nQ", "I"),
+    # A proof that begins with its own heading.
+    ("S", "## Proof\nP", "I"),
+    # An embedded lemma that uses lowercase headings.
+    ("S", "P\n## statement\nL\n## proof\nQ", "I")
 ])
 def test_fields_roundtrip_with_internal_headings(statement, proof, intuition):
     raw = serialize_fact(Fact(

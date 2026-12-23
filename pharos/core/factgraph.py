@@ -44,7 +44,11 @@ def section_of(text: str, name: str) -> str:
     ends at the next delimiter, the proof at the last ``## intuition`` after
     it (or the end), and the intuition runs to the end. A proof may thus
     contain its own ``## Proof`` or ``## Statement`` headings, as for an
-    embedded lemma, without being cut there."""
+    embedded lemma, without being cut there.
+
+    The Markdown format is inherently ambiguous. A proof containing ``## intuition``
+    (possibly for an embedded lemma) with no separate intuition field cannot be
+    distinguished from a proof followed by an intuition field."""
     lines = text.splitlines()
     marks = _delimiters(lines)
     start = next((i for i, f in marks if f == "statement"), None)
