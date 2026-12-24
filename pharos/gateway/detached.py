@@ -46,8 +46,6 @@ def submit(tool: str, args: Dict[str, Any]) -> Dict[str, Any]:
     try:
         result = json.loads(out)
     except ValueError:
-        result = None
-    if not isinstance(result, dict):
         return {"accepted": False, "verdict": "error",
                 "error": f"the submission process ended without a result "
                          f"(exit code {child.returncode})"}

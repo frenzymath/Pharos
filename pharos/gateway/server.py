@@ -33,7 +33,6 @@ from pharos.core import FactGraph, GlobalMemory
 from pharos.core.factgraph import parse_frontmatter, section_of, statement_of
 from pharos.integrations import search as _arxiv_search
 
-from . import detached as _detached
 from .roles import tools_for
 
 _PROJECT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -210,15 +209,16 @@ def fact_submit(
     source_id: Optional[str] = None,
     external_refs: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
-    """The only way to write a fact. Calls the verifier and writes the node IFF
-    accepted. On reject, returns repair hints without creating a fact. Cite the
-    returned ``fact_id`` in downstream proofs.
+    """The only way to write a fact. Calls the verifier and attempts to save
+    accepted proofs. Cite a fact only if it has a ``fact_id`` and no
+    ``write_error``. Rejected proofs return repair hints.
 
-    Once a verdict exists, the verification outcome is **always** recorded to
-    global memory (kind ``verification``) — accept, reject, or accept-but-write-
-    failed — so a verdict is never stored by nobody (the verifier is stateless;
-    this worker tool persists it). ``source_id`` optionally links to the
-    global-memory finding being promoted.
+    By default, a separate process can finish the submission and record the
+    outcome in global memory after your session ends. Before resubmitting a
+    pending proof, search for the claim with ``gm_search`` using
+    ``kinds=["verification"]`` and inspect the matching record with ``gm_get``.
+    A missing record may mean verification is still in progress.
+    ``source_id`` optionally links to the global-memory finding being promoted.
 
     When your proof cites an external (published) result, pass it in
     ``external_refs`` as a structured entry — e.g.
@@ -226,12 +226,9 @@ def fact_submit(
     "arxiv": "2603.03817", "year": 2026, "cited_for": "Theorem 1.2"}`` (ground it
     with ``search_arxiv_theorems``). This is captured on the fact so the
     literature the proof leans on stays traceable; it is mutable metadata and
-    does not affect the ``fact_id``.
-
-    The outcome is recorded even if your session ends before the verdict comes
-    back: the fact if accepted, and the global-memory record either way. Look
-    for that record (``gm_search`` with ``kinds=["verification"]``) before you
-    submit the same proof again."""
+    does not affect the ``fact_id``."""
+    # Importing this at module level preloads the child's -m entry point.
+    from . import detached as _detached
     return _detached.submit("fact_submit", {
         "statement": statement, "proof": proof, "predecessors": predecessors,
         "glossary_introduces": glossary_introduces, "intuition": intuition,
