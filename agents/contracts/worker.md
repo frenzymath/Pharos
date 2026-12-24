@@ -184,26 +184,31 @@ After invoking a skill:
 
 ### Step 4: Verify and repair (the repair loop, via `fact_submit`)
 
-Verify every result you intend to build on. Submit it with `fact_submit` — it
-calls the verifier, writes the fact **iff accepted**, and
-**always records the verdict to global memory** (kind `verification`), so an
-outcome is never lost. The verifier is the sole authority on correctness; no
-peer/LLM opinion substitutes for it. Two edge cases to handle from the return
-value: `verdict="error"` means the verify service was unavailable — just retry;
-an accepted submission with `write_error` (e.g. a predecessor was revoked) means
-the fact was not written — re-prove or avoid that predecessor. If a submission
-does not pass:
+Verify every result you intend to build on with `fact_submit`. The verifier
+is the sole authority on correctness. By default, a separate process can
+finish the submission and record the outcome after your session ends.
 
-1. Revise it using the returned `repair_hints`.
+If a submission was pending when your last round ended, search for the claim
+with `gm_search` using `kinds=["verification"]` and inspect the matching record
+with `gm_get` before resubmitting. If you find no record, the verification
+may still be running. Check again before starting a duplicate verification.
+
+Cite an accepted proof only when it has a `fact_id` and no `write_error`.
+If the write failed, resolve the cause first. For example, re-prove or avoid
+a revoked predecessor. If `verdict="error"`, check the error and retry once
+the problem is resolved.
+
+If the verifier rejects a proof, revise it before resubmitting.
+
+1. Review the returned `repair_hints` or the evidence in the verification record.
 2. Resolve critical errors first.
 3. Do not assume the fix is purely local; if needed, change strategy, backtrack,
    or choose a different direction.
 4. After critical errors are addressed, resolve all remaining errors and gaps.
 5. Invoke the appropriate skills based on the current state before re-submitting.
 
-Each `fact_submit` outcome is logged to global memory (kind `verification`);
-`gm_search` it to learn from siblings' rejections rather than repeating them. On
-accept, **cite the returned `fact_id`** downstream and build only on facts.
+Use `gm_search` to learn from other workers' rejected proofs. Build only on
+saved facts and **cite the returned `fact_id`** downstream.
 
 Before submitting an intermediate fact, ask whether it is a mathematically
 meaningful reusable unit or only one line of a larger argument. Local claims may

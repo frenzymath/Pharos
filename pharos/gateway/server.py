@@ -2,7 +2,8 @@
 """MCP tools for project stores, proof verification, and literature search.
 
 ``roles.py`` controls which tools each role may access. ``fact_submit`` writes
-facts only after a correct verifier verdict and records verdicts in global memory.
+facts only after a correct verifier verdict and records verdicts in global memory,
+from a detached process so that a verdict outlives its caller (``detached.py``).
 
 Configuration is read from the environment at call time:
   PHAROS_PROJECT_DIR   the project dir a worker is pinned to (fallback for main)
@@ -13,6 +14,7 @@ Configuration is read from the environment at call time:
                       (unset falls back to the read-only verifier set)
   PHAROS_VERIFY_URL    verify-service endpoint for fact_submit
   PHAROS_PROBLEM_ID    problem id stamped on written facts (default: project name)
+  PHAROS_SUBMIT_DETACHED  0 = verify and record in the calling process (tests)
 """
 
 from __future__ import annotations
@@ -207,15 +209,16 @@ def fact_submit(
     source_id: Optional[str] = None,
     external_refs: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
-    """The only way to write a fact. Calls the verifier and writes the node IFF
-    accepted. On reject, returns repair hints without creating a fact. Cite the
-    returned ``fact_id`` in downstream proofs.
+    """The only way to write a fact. Calls the verifier and attempts to save
+    accepted proofs. Cite a fact only if it has a ``fact_id`` and no
+    ``write_error``. Rejected proofs return repair hints.
 
-    Once a verdict exists, the verification outcome is **always** recorded to
-    global memory (kind ``verification``) — accept, reject, or accept-but-write-
-    failed — so a verdict is never stored by nobody (the verifier is stateless;
-    this worker tool persists it). ``source_id`` optionally links to the
-    global-memory finding being promoted.
+    By default, a separate process can finish the submission and record the
+    outcome in global memory after your session ends. Before resubmitting a
+    pending proof, search for the claim with ``gm_search`` using
+    ``kinds=["verification"]`` and inspect the matching record with ``gm_get``.
+    A missing record may mean verification is still in progress.
+    ``source_id`` optionally links to the global-memory finding being promoted.
 
     When your proof cites an external (published) result, pass it in
     ``external_refs`` as a structured entry — e.g.
@@ -224,6 +227,24 @@ def fact_submit(
     with ``search_arxiv_theorems``). This is captured on the fact so the
     literature the proof leans on stays traceable; it is mutable metadata and
     does not affect the ``fact_id``."""
+    # Importing this at module level preloads the child's -m entry point.
+    from . import detached as _detached
+    return _detached.submit("fact_submit", {
+        "statement": statement, "proof": proof, "predecessors": predecessors,
+        "glossary_introduces": glossary_introduces, "intuition": intuition,
+        "source_id": source_id, "external_refs": external_refs})
+
+
+def _fact_submit(
+    statement: str,
+    proof: str,
+    predecessors: Optional[List[str]],
+    glossary_introduces: Optional[Dict[str, str]],
+    intuition: str,
+    source_id: Optional[str],
+    external_refs: Optional[List[Dict[str, Any]]],
+) -> Dict[str, Any]:
+    """``fact_submit``'s work, run by ``pharos.gateway.detached``."""
     fg = _fg()
     gm = _gm()
     problem_id = os.environ.get("PHAROS_PROBLEM_ID", Path(_project()).name)
