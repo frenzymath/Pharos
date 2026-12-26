@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import stat
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+import pytest
 from fastapi import HTTPException
 
 from pharos.tests.util import env as _env
@@ -23,17 +25,24 @@ def _write_stub(dirpath: Path, name: str, body: str) -> Path:
     return p
 
 
-# stub that writes a valid verification.json to the prompt's output path
-_STUB_OK = """\
-import re, sys, json
+def _build_verifier(output: str) -> str:
+    return f"""\
+import re, sys
 from pathlib import Path
 prompt = sys.stdin.read()
 out = Path(re.search(r'this exact path:\\s*(\\S+)', prompt).group(1).rstrip('.'))
 out.parent.mkdir(parents=True, exist_ok=True)
-out.write_text(json.dumps({"verification_report": {"critical_errors": []},
-                           "verdict": "correct", "repair_hints": ""}))
-print("ok")
-"""
+out.write_text({output!r})"""
+
+
+def _output(*, verdict="correct", hints="", **report_fields):
+    report = {"summary": "Checked", "critical_errors": [], "gaps": []}
+    report.update(report_fields)
+    return {"verification_report": report, "verdict": verdict, "repair_hints": hints}
+
+
+_STUB_OK = _build_verifier(json.dumps(_output()))
+_FINDING = {"location": "line 1", "issue": "missing step"}
 
 # stub that exits nonzero and writes nothing
 _STUB_FAIL = "import sys\nsys.stderr.write('boom\\n')\nsys.exit(7)\n"
@@ -110,6 +119,54 @@ def test_run_success_reads_back_payload():
         out = _run()
         assert out["verdict"] == "correct"
         assert out["verification_report"]["critical_errors"] == []
+
+
+@pytest.mark.parametrize("output", [
+    _output(critical_errors=[_FINDING]),
+    _output(gaps=[_FINDING]),
+    _output(hints="r"),
+    _output(verdict="wrong"),
+    _output(critical_errors=[_FINDING], verdict="wrong"),
+    _output(verdict="wrong", hints="r"),
+    _output(gaps=[_FINDING], verdict="wrong", hints="   "),
+    _output(verdict="unknown"),
+])
+def test_contradictory_verdict(output):
+    with _service(_build_verifier(json.dumps(output))):
+        with pytest.raises(HTTPException) as exc:
+            _run()
+    assert exc.value.status_code == 500
+    assert "contradictory verdict and report" in exc.value.detail
+
+
+@pytest.mark.parametrize("output,error_message", [
+    ([], "must be a JSON object"),
+    ({}, "required fields"),
+    ({"verification_report": []}, "verification_report"),
+    ({"verification_report": {"critical_errors": []}}, "missing 'gaps'"),
+    ({"verification_report": {"critical_errors": [_FINDING]},
+      "verdict": "wrong", "repair_hints": "r"}, "missing 'gaps'"),
+    (_output(hints=False), "repair_hints"),
+    (_output(summary=0), "summary"),
+    (_output(critical_errors=None), "critical_errors"),
+    (_output(gaps={}), "gaps"),
+    (_output(verdict="wrong", hints="r", critical_errors=["missing step"]), "critical_errors"),
+    (_output(verdict="wrong", hints="r", gaps=[{"issue": "missing step"}]), "gaps"),
+    (_output(verdict="wrong", hints="r", gaps=[_FINDING, {"location": "line 2", "issue": False}]), "gaps"),
+])
+def test_invalid_output_fields(tmp_path, output, error_message):
+    path = tmp_path / "verification.json"
+    path.write_text(json.dumps(output))
+    with pytest.raises(HTTPException) as exc:
+        launcher._validate_output(path)
+    assert exc.value.status_code == 500 and error_message in exc.value.detail
+
+
+def test_invalid_json():
+    with _service(_build_verifier("")):
+        with pytest.raises(HTTPException) as exc:
+            _run()
+    assert exc.value.status_code == 500 and "not valid JSON" in exc.value.detail
 
 
 def test_run_timeout_504():

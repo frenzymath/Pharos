@@ -145,6 +145,58 @@ def build_codex_command() -> List[str]:
     )
 
 
+def _valid_findings(items: Any) -> bool:
+    """Each error or gap must describe where the problem is and what went wrong."""
+    return isinstance(items, list) and all(
+        isinstance(item, dict)
+        and isinstance(item.get("location"), str)
+        and isinstance(item.get("issue"), str)
+        for item in items
+    )
+
+
+def _validate_output(verification_path: Path) -> Dict[str, Any]:
+    """Check the verifier's report and verdict before the gateway uses them."""
+    def invalid(reason: str) -> HTTPException:
+        return HTTPException(status_code=500, detail=f"verification output at {verification_path} {reason}")
+
+    try:
+        output = json.loads(verification_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise invalid("is not valid JSON") from exc
+    if not isinstance(output, dict):
+        raise invalid("must be a JSON object")
+
+    try:
+        report = output["verification_report"]
+        if not isinstance(report, dict):
+            raise invalid("has invalid fields: verification_report must be an object")
+        errors = report["critical_errors"]
+        gaps = report["gaps"]
+        summary = report["summary"]
+        hints = output["repair_hints"]
+        verdict = output["verdict"]
+    except KeyError as exc:
+        raise invalid(f"does not have the required fields: missing {exc}") from exc
+
+    if not isinstance(summary, str):
+        raise invalid("has an invalid summary")
+    if not isinstance(hints, str):
+        raise invalid("has invalid repair_hints")
+    if not _valid_findings(errors):
+        raise invalid("has invalid critical_errors")
+    if not _valid_findings(gaps):
+        raise invalid("has invalid gaps")
+
+    if errors or gaps:
+        consistent = verdict == "wrong" and hints.strip() != ""
+    else:
+        consistent = verdict == "correct" and hints == ""
+    if not consistent:
+        raise invalid("has contradictory verdict and report")
+    return output
+
+
 def run_codex_verification(run_id: str, statement: str, proof: str) -> Dict[str, Any]:
     """Spawn the cold-start codex verifier; read back + return the verification
     JSON. Raises HTTPException 504 (timeout) / 500 (nonzero exit, no output, or
@@ -182,12 +234,5 @@ def run_codex_verification(run_id: str, statement: str, proof: str) -> Dict[str,
         expected = results_dir / VERIFICATION_FILENAME
         raise HTTPException(status_code=500,
                             detail=f"verification output was not found at {expected}. See log at {log_path}")
-    try:
-        payload = json.loads(verification_path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise HTTPException(status_code=500,
-                            detail=f"verification output at {verification_path} is not valid JSON") from exc
-    if not isinstance(payload, dict):
-        raise HTTPException(status_code=500,
-                            detail=f"verification output at {verification_path} must be a JSON object")
-    return payload
+
+    return _validate_output(verification_path)
